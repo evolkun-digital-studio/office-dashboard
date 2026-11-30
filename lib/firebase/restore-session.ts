@@ -7,7 +7,9 @@ import { clientAuth } from "@/lib/firebase/client";
 export async function restoreFirebaseSession(canRestore: () => boolean, isSigningOut: () => boolean): Promise<void> {
   const response = await fetch("/api/auth/restore", { method: "POST", credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw new Error("Session expired");
-  const { token } = await response.json() as { token: string };
+  let token: string | undefined;
+  try { ({ token } = await response.json() as { token?: string }); } catch { throw new Error(`Session restore returned a non-JSON response (HTTP ${response.status}).`); }
+  if (!token) throw new Error("Session expired");
   if (!canRestore()) return;
   await setPersistence(clientAuth(), browserLocalPersistence);
   if (!canRestore()) return;

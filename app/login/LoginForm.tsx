@@ -68,7 +68,7 @@ export function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
       });
-      const body = (await res.json()) as { role?: string; error?: string };
+      const body = (await res.json().catch(() => ({ error: `The sign-in service didn’t respond correctly (HTTP ${res.status}). Please try again.` }))) as { role?: string; error?: string };
       if (!res.ok) {
         await signOut(clientAuth());
         throw new Error(body.error ?? "Sign-in failed.");

@@ -6,7 +6,10 @@ export interface FileUpload {
 }
 
 async function responseJson<T>(response: Response): Promise<T> {
-  const data = await response.json();
+  const text = await response.text();
+  let data: { error?: string };
+  // An HTML page here means the request never reached the API route (404, proxy, protection page).
+  try { data = JSON.parse(text); } catch { throw new Error(`File service unavailable (HTTP ${response.status}).`); }
   if (!response.ok) throw new Error(data.error || "File request failed.");
   return data as T;
 }
