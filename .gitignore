@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+.env*.local
+.env
+serviceAccountKey*.json
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+
+# Firebase emulator logs
+*-debug.log

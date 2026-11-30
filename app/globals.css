@@ -1,0 +1,378 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- Design tokens ---------- */
+/*
+ * Brand: white + dodger blue.
+ *  --brand        #1E90FF  rail, highlights, active states, focus rings, big fills
+ *  --brand-strong #1873CC  buttons with white text, links, small blue text (AA on white)
+ * Never put small white text on --brand (about 3:1).
+ * Legacy names (--bg, --accent-*, --hover, --ok…) are kept and mapped onto the new palette
+ * so every existing view picks it up.
+ */
+:root {
+  --brand: #1e90ff;
+  --brand-strong: #1873cc;
+  --brand-hover: #1566b8;
+  --brand-50: #eaf4ff;
+  --brand-100: #d6eaff;
+  --frame-top: #1e90ff;
+  --frame-bottom: #1873cc;
+  /* Left rail (the only blue part of the app window). */
+  --rail: #1873cc;
+  --rail-bottom: #166abd;
+  /* Top-bar search field / icon hover, and placeholder text. */
+  --field: #f3f5f8;
+  --placeholder: #8a94a3;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --fg: #1d1c1d;
+  --muted: #616061;
+  --faint: #9aa3ae;
+  --line: #e6e9ee;
+  --success: #12a150;
+  --success-50: #e7f6ee;
+  --warning: #e8a317;
+  --warning-50: #fdf4e2;
+  --danger: #d9363e;
+  --danger-50: #fdecec;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 2px 6px rgba(16, 24, 40, 0.06), 0 16px 40px rgba(16, 24, 40, 0.12);
+
+  /* legacy aliases */
+  --bg: var(--surface-2);
+  --hover: #f1f4f8;
+  --accent-bg: var(--brand-50);
+  --accent-fg: var(--brand-strong);
+  --ok: var(--success);
+  --bubble-me: var(--brand-50);
+  --bubble-me-line: var(--brand-100);
+  /* Avatar tints (bg / fg). */
+  --tint-0-bg: #eaf4ff; --tint-0-fg: #1873cc;
+  --tint-1-bg: #e7f6ee; --tint-1-fg: #0f7f40;
+  --tint-2-bg: #fdf4e2; --tint-2-fg: #8a5d00;
+  --tint-3-bg: #fdecec; --tint-3-fg: #b02a31;
+  --tint-4-bg: #f1eefb; --tint-4-fg: #5b44b5;
+  --tint-5-bg: #eef1f5; --tint-5-fg: #46566a;
+  color-scheme: light;
+}
+
+.dark {
+  --brand: #1e90ff;
+  --brand-strong: #4da8ff;
+  --brand-hover: #74bbff;
+  --brand-50: #10294a;
+  --brand-100: #16365e;
+  --frame-top: #0b1f38;
+  --frame-bottom: #0e2a4d;
+  --rail: #0e2a4d;
+  --rail-bottom: #0e2a4d;
+  --field: #1a2533;
+  --placeholder: #6f7c8c;
+  --surface: #0f1620;
+  --surface-2: #141d29;
+  --fg: #e8edf3;
+  --muted: #9aa7b6;
+  --faint: #627083;
+  --line: #223041;
+  --success: #3ccf7f;
+  --success-50: #0f2a1d;
+  --warning: #f0b43c;
+  --warning-50: #2b2210;
+  --danger: #f06a70;
+  --danger-50: #2e1518;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.45);
+
+  --hover: #1a2533;
+  --tint-0-bg: #10294a; --tint-0-fg: #8cc6ff;
+  --tint-1-bg: #0f2a1d; --tint-1-fg: #7fdca8;
+  --tint-2-bg: #2b2210; --tint-2-fg: #e8bf6a;
+  --tint-3-bg: #2e1518; --tint-3-fg: #f39a9e;
+  --tint-4-bg: #211b3a; --tint-4-fg: #b9a8f2;
+  --tint-5-bg: #1b2532; --tint-5-fg: #a8b6c8;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-hover: var(--hover);
+  --color-field: var(--field);
+  --color-placeholder: var(--placeholder);
+  --color-rail: var(--rail);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-accent-bg: var(--accent-bg);
+  --color-accent: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-danger-50: var(--danger-50);
+  --color-ok: var(--ok);
+  --color-success: var(--success);
+  --color-success-50: var(--success-50);
+  --color-warning: var(--warning);
+  --color-warning-50: var(--warning-50);
+  --color-bubble-me: var(--bubble-me);
+  --color-bubble-me-line: var(--bubble-me-line);
+  --shadow-soft: var(--shadow-md);
+  --shadow-soft-sm: var(--shadow-sm);
+  --shadow-soft-lg: var(--shadow-lg);
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-DEFAULT: 8px;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 14.5px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Hierarchy: 600 for greetings, card titles and names; 500 for labels. */
+b,
+strong,
+th,
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 600;
+}
+
+::selection {
+  background: var(--brand-100);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 40%, transparent);
+  outline-offset: 2px;
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+/* The app window: the rail colour shows only on the left (desktop); phones get plain surface. */
+.app-frame {
+  background: var(--surface);
+}
+@media (min-width: 768px) {
+  .app-frame {
+    background: linear-gradient(180deg, var(--rail) 0%, var(--rail-bottom) 100%);
+  }
+}
+/* Big brand fills (login panel). */
+.brand-gradient {
+  background: linear-gradient(180deg, var(--frame-top) 0%, var(--frame-bottom) 100%);
+}
+
+@layer components {
+  .page-title {
+    @apply text-[22px] leading-tight font-semibold tracking-[-0.01em] text-fg md:text-[24px];
+  }
+  .label {
+    @apply text-[11px] font-medium tracking-[0.1em] text-muted uppercase;
+  }
+  .meta {
+    @apply text-[13px] text-muted;
+  }
+  .card {
+    @apply rounded-[12px] border border-line bg-surface shadow-soft-sm;
+  }
+  .card-title {
+    @apply text-[16px] leading-snug font-semibold text-fg;
+  }
+
+  .btn {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-[13.5px] font-medium text-fg transition-colors duration-200 ease-out hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand-strong bg-brand-strong text-white hover:border-brand-hover hover:bg-brand-hover dark:text-[#06121f];
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent hover:bg-hover;
+  }
+  .btn-danger {
+    @apply text-danger;
+  }
+  .btn-sm {
+    @apply h-8 px-2.5 text-[13px];
+  }
+  .icon-btn {
+    @apply inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors duration-150 ease-out hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 max-md:w-11;
+  }
+
+  .input {
+    @apply h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-fg outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/25;
+  }
+  textarea.input {
+    @apply h-auto py-2.5 leading-relaxed;
+  }
+  select.input {
+    @apply appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath stroke='%239aa3ae' stroke-width='1.5' d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+  }
+
+  .tag {
+    @apply inline-flex h-[22px] items-center rounded-full bg-hover px-2.5 text-[12px] leading-none font-medium text-muted;
+  }
+  .tag-accent {
+    @apply bg-brand-50 text-brand-strong;
+  }
+  .tag-danger {
+    @apply bg-danger-50 text-danger;
+  }
+  .tag-ok {
+    @apply bg-success-50 text-[#0b7a3b] dark:text-success;
+  }
+  .tag-warn {
+    @apply bg-warning-50 text-[#8a5d00] dark:text-warning;
+  }
+
+  /* Status pills (agenda): Now / In 30m / Due today / Overdue. */
+  .pill {
+    @apply inline-flex h-[20px] shrink-0 items-center rounded-full px-2 text-[11.5px] leading-none font-medium;
+  }
+  .pill-now {
+    @apply bg-success-50 text-[#0b7a3b] dark:text-success;
+  }
+  .pill-soon {
+    @apply bg-brand-50 text-brand-strong;
+  }
+  .pill-due {
+    @apply bg-warning-50 text-[#8a5d00] dark:text-warning;
+  }
+  .pill-overdue {
+    @apply bg-danger-50 text-danger;
+  }
+
+  /* Lists: a white card with thin dividers. (dl.list stays a plain divided list.) */
+  .list {
+    @apply border-t border-line;
+  }
+  ul.list {
+    @apply overflow-hidden rounded-[12px] border border-line bg-surface shadow-soft-sm;
+  }
+  .list-row {
+    @apply border-b border-line;
+  }
+  ul.list > .list-row {
+    @apply px-4 transition-colors duration-150 last:border-b-0;
+  }
+}
+
+/* Avatar tints: .tint-0 … .tint-5 */
+.tint-0 { background: var(--tint-0-bg); color: var(--tint-0-fg); }
+.tint-1 { background: var(--tint-1-bg); color: var(--tint-1-fg); }
+.tint-2 { background: var(--tint-2-bg); color: var(--tint-2-fg); }
+.tint-3 { background: var(--tint-3-bg); color: var(--tint-3-fg); }
+.tint-4 { background: var(--tint-4-bg); color: var(--tint-4-fg); }
+.tint-5 { background: var(--tint-5-bg); color: var(--tint-5-fg); }
+
+/* Calendar intensity: steps of the brand blue. */
+.heat-0 { background: transparent; }
+.heat-1 { background: color-mix(in srgb, var(--brand) 9%, transparent); }
+.heat-2 { background: color-mix(in srgb, var(--brand) 18%, transparent); }
+.heat-3 { background: color-mix(in srgb, var(--brand) 30%, transparent); }
+.heat-4 { background: color-mix(in srgb, var(--brand) 45%, transparent); }
+
+/* Chat message area: a very faint tiled pattern of small blue marks. */
+.chat-pattern {
+  background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg stroke='%231E90FF' stroke-opacity='0.08' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M22 18.5v7M19 20.25l6 3.5M25 20.25l-6 3.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 44px 44px;
+}
+.dark .chat-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg stroke='%23fff' stroke-opacity='0.05' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M22 18.5v7M19 20.25l6 3.5M25 20.25l-6 3.5'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Hide scrollbars on small horizontal strips. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Thin scrollbars inside the content panel. */
+.thin-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+/* Soft blur-in for page content. */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+.reveal {
+  animation: reveal 240ms ease-out both;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Left/right cutouts also matter when a standalone phone rotates. */
+.app-frame {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.offline-page {
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+.pwa-login-content {
+  padding-top: max(1.5rem, env(safe-area-inset-top));
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  padding-left: max(1.5rem, env(safe-area-inset-left));
+  padding-right: max(1.5rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .pwa-login-content {
+    padding-left: max(3rem, env(safe-area-inset-left));
+    padding-right: max(3rem, env(safe-area-inset-right));
+  }
+}
+.pwa-install-banner {
+  position: fixed;
+  z-index: 84;
+  left: max(0.75rem, env(safe-area-inset-left));
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  max-width: 26rem;
+}
+@media (display-mode: standalone) {
+  html { background: var(--surface); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+  * {
+    transition-duration: 0ms !important;
+  }
+}

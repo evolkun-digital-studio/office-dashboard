@@ -1,0 +1,44 @@
+{
+  "name": "office-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "icons:pwa": "node scripts/generate-pwa-icons.cjs",
+    "test:pwa": "node --test tests/pwa-worker.test.cjs",
+    "test:push": "node --experimental-test-module-mocks --conditions=react-server --import tsx --test tests/push-server.test.cjs tests/auth-restore.test.cjs tests/session-recovery.test.cjs",
+    "create-admin": "tsx --env-file=.env.local scripts/create-admin.ts",
+    "test:unit": "tsx --test tests/loginId.test.ts tests/chat-status.test.ts tests/files.test.ts tests/files-client.test.ts tests/projects.test.ts tests/groups.test.ts tests/calendar.test.ts",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-office \"tsx --test tests/firestore.rules.test.ts\"",
+    "test:storage": "firebase emulators:exec --only firestore,storage --project demo-office \"tsx --test tests/storage.rules.test.ts\"",
+    "migrate:projects": "tsx --env-file=.env.local scripts/migrate-client-projects.ts",
+    "test:actions": "node --experimental-test-module-mocks --conditions=react-server --import tsx --test tests/project-actions.test.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@supabase/supabase-js": "^2.119.2",
+    "firebase": "^12.19.0",
+    "firebase-admin": "^14.5.1",
+    "framer-motion": "^14.14.0",
+    "jose": "^6.2.18",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.33",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

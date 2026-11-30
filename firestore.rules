@@ -1,0 +1,792 @@
+rules_version = '2';
+
+// Office Task & Presence Tracker — Firestore security rules
+//
+// Roles come from the Firebase Auth custom claim `role` ("admin" | "employee" | "client"),
+// set only by the Admin SDK (server actions / seed script).
+// Account creation, admin password resets, bans and removals never touch these rules:
+// they run server-side through the Admin SDK, which bypasses rules.
+// (People change their OWN password through the changeMyPassword server action, also Admin SDK.)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.role == 'admin';
+    }
+
+    // An employee whose account is still active. Checked on every request, so a
+    // banned/removed person loses access even while an old ID token is still valid.
+    function myDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActive() {
+      return signedIn() && myDoc().status == 'active';
+    }
+
+    function isEmployee() {
+      return signedIn() && request.auth.token.role == 'employee' && isActive();
+    }
+
+    function isClient() {
+      return signedIn() && request.auth.token.role == 'client' && isActive();
+    }
+
+    // Admins + employees.
+    function isStaff() {
+      return isAdmin() || isEmployee();
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Start of a YYYY-MM-DD date at 00:00 UTC.
+    function dayStart(d) {
+      return timestamp.date(int(d[0:4]), int(d[5:7]), int(d[8:10]));
+    }
+
+    // True while `d` is still "today" somewhere between UTC-12 and UTC+14.
+    // The app itself locks the update at the employee's local midnight; this is
+    // the server-side backstop that stops edits to old days.
+    function isEditableDay(d) {
+      return d is string
+        && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.time > dayStart(d) - duration.value(14, 'h')
+        && request.time < dayStart(d) + duration.value(36, 'h');
+    }
+
+    // ---------- profile fields (self-editable) ----------
+    function staffProfileKeys() {
+      return ['photo', 'photoThumb', 'avatarTint', 'bio', 'headline', 'pronouns', 'location', 'phone', 'skills', 'links',
+              'notificationPrefs'];
+    }
+
+    function clientProfileKeys() {
+      return ['photo', 'photoThumb', 'avatarTint', 'bio', 'headline', 'links', 'notificationPrefs'];
+    }
+
+    // Sound/alert settings: { volume 0–1, cabin, update, messages, mentions: bool, muted: [conversation ids] }.
+    function prefsOk(d, ch) {
+      return !('notificationPrefs' in ch)
+        || (d.notificationPrefs is map
+            && d.notificationPrefs.keys().hasOnly(['volume', 'cabin', 'update', 'messages', 'mentions', 'muted'])
+            && (!('volume' in d.notificationPrefs)
+                || (d.notificationPrefs.volume is number && d.notificationPrefs.volume >= 0 && d.notificationPrefs.volume <= 1))
+            && d.notificationPrefs.get('cabin', true) is bool
+            && d.notificationPrefs.get('update', true) is bool
+            && d.notificationPrefs.get('messages', true) is bool
+            && d.notificationPrefs.get('mentions', true) is bool
+            && d.notificationPrefs.get('muted', []) is list
+            && d.notificationPrefs.get('muted', []).size() <= 200);
+    }
+
+    function presenceOk() {
+      return (!('online' in changedKeys()) || request.resource.data.online is bool)
+        && (!('lastSeen' in changedKeys()) || request.resource.data.lastSeen == request.time);
+    }
+
+    // A changed optional string field.
+    function strOk(d, ch, k, max) {
+      return !(k in ch) || (d[k] is string && d[k].size() <= max);
+    }
+
+    // A changed image field: null, or a small image data URL.
+    function imageOk(d, ch, k, max) {
+      return !(k in ch) || d[k] == null
+        || (d[k] is string && d[k].size() <= max
+            && d[k].matches('data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+'));
+    }
+
+    // Element i of a list (if present) is a non-empty string of at most `max` chars.
+    function elOk(l, i, max) {
+      return l.size() <= i || (l[i] is string && l[i].size() > 0 && l[i].size() <= max);
+    }
+
+    function linkOk(l, i) {
+      return l.size() <= i || (l[i] is string && l[i].size() <= 200 && l[i].matches('https://[^ ]+'));
+    }
+
+    function validProfile(d, ch) {
+      return prefsOk(d, ch)
+        && imageOk(d, ch, 'photo', 61440)          // 60 KB
+        && imageOk(d, ch, 'photoThumb', 12288)        // 12 KB
+        && (!('avatarTint' in ch) || d.avatarTint == null
+            || (d.avatarTint is int && d.avatarTint >= 0 && d.avatarTint <= 5))
+        && strOk(d, ch, 'bio', 300)
+        && strOk(d, ch, 'headline', 80)
+        && strOk(d, ch, 'pronouns', 30)
+        && strOk(d, ch, 'location', 60)
+        && strOk(d, ch, 'phone', 30)
+        && (!('skills' in ch) || (d.skills is list && d.skills.size() <= 10
+            && elOk(d.skills, 0, 24) && elOk(d.skills, 1, 24) && elOk(d.skills, 2, 24)
+            && elOk(d.skills, 3, 24) && elOk(d.skills, 4, 24) && elOk(d.skills, 5, 24)
+            && elOk(d.skills, 6, 24) && elOk(d.skills, 7, 24) && elOk(d.skills, 8, 24)
+            && elOk(d.skills, 9, 24)))
+        && (!('links' in ch) || (d.links is list && d.links.size() <= 3
+            && linkOk(d.links, 0) && linkOk(d.links, 1) && linkOk(d.links, 2)));
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // Employees may always read their own doc (even when banned) so the app can
+      // show *why* they were signed out.
+      // Team members can see each other (chat directory, presence); never clients.
+      allow read: if isAdmin()
+        || isSelf(uid)
+        || (isEmployee() && resource.data.role in ['admin', 'employee']);
+
+      // Normal account creation goes through the Admin SDK.
+      allow create: if isAdmin() && uid != request.auth.uid;
+
+      // Admins can edit anyone else. On your OWN doc (admins included) you may only
+      // touch the presence heartbeat and your profile fields. So nobody can change
+      // their own role, status, name, jobRole or sessionVersion.
+      allow update: if
+        (isAdmin() && uid != request.auth.uid)
+        || (isSelf(uid) && isStaff()
+            && changedKeys().hasOnly(['online', 'lastSeen'].concat(staffProfileKeys()))
+            && presenceOk()
+            && validProfile(request.resource.data, changedKeys()))
+        || (isSelf(uid) && isClient()
+            && changedKeys().hasOnly(clientProfileKeys())
+            && validProfile(request.resource.data, changedKeys()));
+
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // Project details are separate from directory/client projections.
+    function projectMember(pid) {
+      return isStaff() && request.auth.uid in get(/databases/$(database)/documents/projects/$(pid)).data.accessIds;
+    }
+    function projectListEnabled() {
+      return !exists(/databases/$(database)/documents/settings/projects)
+        || get(/databases/$(database)/documents/settings/projects).data.get('employeesCanSeeAll', true);
+    }
+    match /projects/{pid} {
+      allow read: if isAdmin() || projectMember(pid);
+      allow write: if false;
+      match /activity/{id} {
+        allow read: if isAdmin() || projectMember(pid);
+        allow write: if false;
+      }
+      match /files/{id} {
+        allow read: if isAdmin() || projectMember(pid);
+        allow write: if false;
+      }
+    }
+    match /projectSummaries/{pid} {
+      allow read: if isAdmin() || (isEmployee() && (projectListEnabled() || request.auth.uid in resource.data.accessIds));
+      allow write: if false;
+    }
+    match /clientProjects/{pid} {
+      allow read: if isAdmin() || (isClient() && resource.data.clientId == request.auth.uid && resource.data.clientVisible == true);
+      allow write: if false;
+    }
+    match /settings/projects {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // ---------- tasks ----------
+    match /tasks/{taskId} {
+      allow read: if isAdmin()
+        || (isEmployee() && resource.data.assignedTo == request.auth.uid)
+        || (resource.data.get('projectId', '') != '' && projectMember(resource.data.projectId));
+
+      allow create: if isAdmin() && request.resource.data.get('projectId', '') == '';
+      allow delete: if isAdmin() && resource.data.get('projectId', '') == '';
+
+      // completedAt is the server time when a task becomes "done", and null otherwise.
+      function completedOk() {
+        return request.resource.data.status == 'done'
+          ? (resource.data.status == 'done'
+              ? !('completedAt' in changedKeys())
+              : request.resource.data.get('completedAt', null) == request.time)
+          : request.resource.data.get('completedAt', null) == null;
+      }
+
+      // Employees: status (+ completedAt) only, plus the server-set updatedAt timestamp.
+      // Linked tasks use server actions so activity and safe progress projections stay atomic.
+      allow update: if resource.data.get('projectId', '') == '' && request.resource.data.get('projectId', '') == '' && (isAdmin()
+        || (isEmployee()
+            && resource.data.assignedTo == request.auth.uid
+            && changedKeys().hasOnly(['status', 'updatedAt', 'completedAt'])
+            && request.resource.data.status in ['pending', 'in_progress', 'done']
+            && request.resource.data.updatedAt == request.time
+            && completedOk()));
+    }
+
+    // ---------- dailyUpdates ----------
+    // Doc id is "{employeeId}_{YYYY-MM-DD}", which enforces one update per day.
+    match /dailyUpdates/{updateId} {
+      function validContent() {
+        return request.resource.data.content is string
+          && request.resource.data.content.size() > 0
+          && request.resource.data.content.size() <= 5000;
+      }
+
+      allow read: if isAdmin()
+        || (isEmployee() && resource.data.employeeId == request.auth.uid)
+        || (resource.data.get('projectId', '') != '' && projectMember(resource.data.projectId));
+
+      allow create: if isAdmin()
+        || (isEmployee()
+            && request.resource.data.employeeId == request.auth.uid
+            && updateId == request.auth.uid + '_' + request.resource.data.date
+            && request.resource.data.keys().hasOnly(['employeeId', 'date', 'content', 'projectId', 'createdAt', 'updatedAt'])
+            && isEditableDay(request.resource.data.date)
+            && (request.resource.data.get('projectId', '') == '' || projectMember(request.resource.data.projectId))
+            && validContent()
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time);
+
+      allow update: if isAdmin()
+        || (isEmployee()
+            && resource.data.employeeId == request.auth.uid
+            && changedKeys().hasOnly(['content', 'projectId', 'updatedAt'])
+            && isEditableDay(resource.data.date)
+            && (request.resource.data.get('projectId', '') == '' || projectMember(request.resource.data.projectId))
+            && validContent()
+            && request.resource.data.updatedAt == request.time);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- calls (call to cabin) ----------
+    match /calls/{callId} {
+      allow read: if isAdmin()
+        || (isEmployee() && resource.data.employeeId == request.auth.uid);
+
+      allow create, delete: if isAdmin();
+
+      // Employees can only acknowledge a waiting call addressed to them.
+      allow update: if isAdmin()
+        || (isEmployee()
+            && resource.data.employeeId == request.auth.uid
+            && resource.data.status == 'waiting'
+            && changedKeys().hasOnly(['status', 'acknowledgedAt'])
+            && request.resource.data.status == 'acknowledged'
+            && request.resource.data.acknowledgedAt == request.time);
+    }
+
+    // ---------- activity (per person, per local day) ----------
+    // Doc id "{uid}_{YYYY-MM-DD}". Written only by the owner, only for an editable
+    // day, and only in +1 steps: one heartbeat minute or one sent message.
+    match /activity/{activityId} {
+      function ad() {
+        return request.resource.data;
+      }
+
+      function heartbeat() {
+        return changedKeys().hasOnly(['activeMinutes', 'lastSeenAt', 'firstSeenAt'])
+          && ad().activeMinutes == resource.data.get('activeMinutes', 0) + 1
+          && ad().lastSeenAt == request.time
+          // At most one minute per ~minute, however many tabs are open.
+          && (!('lastSeenAt' in resource.data) || request.time > resource.data.lastSeenAt + duration.value(50, 's'))
+          && (!('firstSeenAt' in changedKeys())
+              || (!('firstSeenAt' in resource.data) && ad().firstSeenAt == request.time));
+      }
+
+      function messageSent() {
+        return changedKeys().hasOnly(['messagesSent'])
+          && ad().messagesSent == resource.data.get('messagesSent', 0) + 1;
+      }
+
+      allow get: if isAdmin() || (isActive() && activityId.split('_')[0] == request.auth.uid);
+      allow list: if isAdmin() || (isActive() && resource.data.uid == request.auth.uid);
+
+      allow create: if isStaff()
+        && ad().uid == request.auth.uid
+        && activityId == request.auth.uid + '_' + ad().date
+        && isEditableDay(ad().date)
+        && ad().keys().hasOnly(['uid', 'date', 'activeMinutes', 'firstSeenAt', 'lastSeenAt', 'messagesSent'])
+        && ad().get('activeMinutes', 0) in [0, 1]
+        && ad().get('messagesSent', 0) in [0, 1]
+        && ad().get('activeMinutes', 0) + ad().get('messagesSent', 0) == 1
+        && (('lastSeenAt' in ad()) == (ad().get('activeMinutes', 0) == 1))
+        && (!('lastSeenAt' in ad()) || ad().lastSeenAt == request.time)
+        && (!('firstSeenAt' in ad()) || ad().firstSeenAt == request.time);
+
+      allow update: if isStaff()
+        && resource.data.uid == request.auth.uid
+        && isEditableDay(resource.data.date)
+        && (heartbeat() || messageSent());
+
+      allow delete: if false;
+    }
+
+    // ---------- updateRequests ("Ask for update") ----------
+    // Admins: full access. Employees: read their own, and answer a waiting request
+    // addressed to them — only status → "answered", response (1–2000 chars) and
+    // answeredAt == server time. Clients: no access.
+    match /updateRequests/{requestId} {
+      allow read: if isAdmin()
+        || (isEmployee() && resource.data.employeeId == request.auth.uid);
+
+      allow create, delete: if isAdmin();
+
+      allow update: if isAdmin()
+        || (isEmployee()
+            && resource.data.employeeId == request.auth.uid
+            && resource.data.status == 'waiting'
+            && changedKeys().hasOnly(['status', 'response', 'answeredAt'])
+            && request.resource.data.status == 'answered'
+            && request.resource.data.response is string
+            && request.resource.data.response.size() >= 1
+            && request.resource.data.response.size() <= 2000
+            && request.resource.data.answeredAt == request.time);
+    }
+
+    // ---------- settings (e.g. settings/updateRequests, the hourly auto mode) ----------
+    match /settings/{settingId} {
+      allow read, write: if isAdmin() && settingId != 'projects' && settingId != 'calendar';
+    }
+
+    // ---------- web push tokens: users/{uid}/fcmTokens/{token} ----------
+    // Each person registers/removes their own device tokens; only the Admin SDK sends.
+    match /users/{uid}/fcmTokens/{token} {
+      allow read, delete: if isSelf(uid);
+      allow create, update: if isSelf(uid) && isActive()
+        && token.size() <= 4096
+        && request.resource.data.keys().hasOnly(['createdAt', 'userAgent'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.userAgent is string
+        && request.resource.data.userAgent.size() <= 300;
+    }
+
+    // ---------- jobRoles ----------
+    // Staff read roles (the content calendar derives each person's team from them).
+    match /jobRoles/{roleId} {
+      allow read: if isAdmin() || isEmployee();
+      allow write: if isAdmin();
+    }
+
+    // ---------- clients (projects) ----------
+    // Doc id = the client's auth uid. Managed by admins through the Admin SDK.
+    match /clients/{clientId} {
+      allow read: if isAdmin()
+        || (isClient() && request.auth.uid == clientId)
+        || (isEmployee()
+            && (request.auth.uid in resource.data.assignees
+                || request.auth.uid in resource.data.chatMembers));
+      allow write: if isAdmin();
+    }
+
+    // ---------- chat ----------
+    // Conversation ids:
+    //   "team"              the shared room for admins + employees
+    //   "dm_{uidA}_{uidB}"  private 1:1 chat (uids sorted). Only those two can read it — admins included.
+    //   "client_{clientId}" client room: the client, the team members allowed to chat, and admins.
+    function isDm(cid) {
+      return cid.matches('^dm_[A-Za-z0-9]+_[A-Za-z0-9]+$');
+    }
+
+    function isClientRoom(cid) {
+      return cid.matches('^client_[A-Za-z0-9]+$');
+    }
+
+    function isGroup(cid) {
+      return cid.matches('^group_[A-Za-z0-9]+$');
+    }
+
+    function canChat(cid) {
+      return (isGroup(cid) && isActive() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(cid)).data.members)
+        || (cid == 'team' && isStaff())
+        || (isDm(cid) && isStaff() && request.auth.uid in cid.split('_'))
+        || (isClientRoom(cid)
+            && (isAdmin()
+                || (isActive() && request.auth.uid in
+                    get(/databases/$(database)/documents/conversations/$(cid)).data.members)));
+    }
+
+    function isStaffUser(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role in ['admin', 'employee']
+        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'active';
+    }
+
+    match /conversations/{cid} {
+      function lastMessageOk() {
+        return request.resource.data.lastSenderId == request.auth.uid
+          && request.resource.data.lastMessageAt == request.time
+          && request.resource.data.lastMessage is string
+          && request.resource.data.lastMessage.size() <= 140;
+      }
+
+      function lastMessageChanged() {
+        return changedKeys().hasAny(['lastMessage', 'lastMessageAt', 'lastSenderId']);
+      }
+
+      // "Priya is typing...": only your own key, only the server time (or removed).
+      function typingOk() {
+        return !('typing' in changedKeys())
+          || (request.resource.data.typing.diff(resource.data.get('typing', {})).affectedKeys()
+                .hasOnly([request.auth.uid])
+              && (!(request.auth.uid in request.resource.data.typing)
+                  || request.resource.data.typing[request.auth.uid] == request.time));
+      }
+
+      function mentionDiff() {
+        return request.resource.data.mentionedAt.diff(resource.data.get('mentionedAt', {})).affectedKeys();
+      }
+
+      // @mentions: written together with a new message, in group rooms only.
+      // Keys: people in the room (client rooms: memberInfo = client, chat members, admins),
+      // never yourself, at most 20, "everyone" only for admins in the Team room.
+      // Values: every value is either unchanged or request.time; nobody's entry is removed.
+      function mentionedOk() {
+        return !('mentionedAt' in changedKeys())
+          || (!isDm(cid)
+              && lastMessageChanged() && lastMessageOk()
+              && mentionDiff().size() <= 20
+              && !(request.auth.uid in mentionDiff())
+              && (!('everyone' in mentionDiff()) || (cid == 'team' && isAdmin()))
+              && (!(isClientRoom(cid) || isGroup(cid)) || mentionDiff().hasOnly(resource.data.get('memberInfo', {}).keys()))
+              && request.resource.data.mentionedAt.keys().hasAll(resource.data.get('mentionedAt', {}).keys())
+              && request.resource.data.mentionedAt.values()
+                   .hasOnly(resource.data.get('mentionedAt', {}).values().concat([request.time])));
+      }
+
+      // "Priya mentioned you" pop-up: lastMention.{uid} = { by, byName, text, messageId, at }.
+      // Written in the same batch as the message whose id is lastMentionId (a NEW message of
+      // mine). Changed keys: exactly the people that message mentions, never myself, in client
+      // rooms only people of that room, "everyone" only for admins in Team; never in 1:1 chats.
+      // Every changed value is the same fresh entry V: by == me, at == request.time,
+      // messageId == that message, text <= 120 chars.
+      function lastMentionValueOk(v) {
+        return v is map
+          && v.keys().hasOnly(['by', 'byName', 'text', 'messageId', 'at'])
+          && v.keys().hasAll(['by', 'byName', 'text', 'messageId', 'at'])
+          && v.by == request.auth.uid
+          && v.at == request.time
+          && v.messageId == request.resource.data.lastMentionId
+          && v.text is string && v.text.size() <= 120
+          && v.byName is string && v.byName.size() <= 80;
+      }
+
+      // `after`/`before`: the lastMention maps; `l`: the message's mentions; `changed`: diff keys.
+      // V = after[l[0]] is validated once. V is fresh (at == request.time), so no old entry can
+      // equal it: "after holds V exactly changed.size() times" means every changed entry is V.
+      // (Constant cost: an unrolled per-key check runs into the 1000-expression limit.)
+      function lastMentionEntriesOk(l, changed, after, before) {
+        return l is list && l.size() > 0 && l.size() <= 20
+          && changed.hasOnly(l) && changed.hasAll(l)
+          && !(request.auth.uid in changed)
+          && (!('everyone' in changed) || (cid == 'team' && isAdmin()))
+          && (!(isClientRoom(cid) || isGroup(cid)) || changed.hasOnly(resource.data.get('memberInfo', {}).keys()))
+          && after.keys().hasAll(before.keys())
+          && lastMentionValueOk(after[l[0]])
+          && after.values().size() - after.values().removeAll([after[l[0]]]).size() == changed.size();
+      }
+
+      // …the message is mine, and it decides who may be in lastMention.
+      function lastMentionMessageOk(msg, after, before) {
+        return msg.senderId == request.auth.uid
+          && lastMentionEntriesOk(msg.get('mentions', []), after.diff(before).affectedKeys(), after, before);
+      }
+
+      function lastMentionOk() {
+        return !changedKeys().hasAny(['lastMention', 'lastMentionId'])
+          || (!isDm(cid)
+              && changedKeys().hasAll(['lastMention', 'lastMentionId', 'mentionedAt'])
+              && lastMessageChanged() && lastMessageOk()
+              && request.resource.data.lastMention is map
+              && request.resource.data.lastMentionId is string
+              && request.resource.data.lastMentionId.matches('[A-Za-z0-9]{1,40}')
+              // The message is created by this very write…
+              && !exists(/databases/$(database)/documents/conversations/$(cid)/messages/$(request.resource.data.lastMentionId))
+              && lastMentionMessageOk(
+                   getAfter(/databases/$(database)/documents/conversations/$(cid)/messages/$(request.resource.data.lastMentionId)).data,
+                   request.resource.data.lastMention,
+                   resource.data.get('lastMention', {})));
+      }
+
+      // Members may only move their own read marker.
+      function lastReadOk() {
+        return !('lastRead' in changedKeys())
+          || (request.resource.data.lastRead.diff(resource.data.get('lastRead', {})).affectedKeys()
+                .hasOnly([request.auth.uid])
+              && request.resource.data.lastRead[request.auth.uid] == request.time);
+      }
+
+      function lastDeliveredOk() {
+        return !('lastDelivered' in changedKeys())
+          || (request.resource.data.lastDelivered is map
+              && request.resource.data.lastDelivered.diff(resource.data.get('lastDelivered', {})).affectedKeys()
+                .hasOnly([request.auth.uid])
+              && request.resource.data.lastDelivered[request.auth.uid] == request.time);
+      }
+
+      // `after` is `before` with exactly my uid added, or exactly my uid removed.
+      function selfToggled(before, after) {
+        return after is list
+          && ((after.hasAll(before) && after.size() == before.size() + 1
+                && request.auth.uid in after && !(request.auth.uid in before))
+              || (before.hasAll(after) && after.size() == before.size() - 1
+                && request.auth.uid in before && !(request.auth.uid in after)));
+      }
+
+      // "Clear chat": only my own key, only the server time.
+      function clearedOk() {
+        return !('clearedAt' in changedKeys())
+          || (request.resource.data.clearedAt.diff(resource.data.get('clearedAt', {})).affectedKeys()
+                .hasOnly([request.auth.uid])
+              && request.resource.data.clearedAt[request.auth.uid] == request.time);
+      }
+
+      // "Delete chat" (1:1 only): add or remove only myself.
+      function convHiddenOk() {
+        return !('hiddenFor' in changedKeys())
+          || (isDm(cid) && selfToggled(resource.data.get('hiddenFor', []), request.resource.data.hiddenFor));
+      }
+
+      // Delete-for-everyone of the latest message: only the preview text changes, to the
+      // fixed tombstone text, and only for my own latest message (lastSenderId unchanged).
+      function deletedPreviewOk() {
+        return changedKeys().hasOnly(['lastMessage'])
+          && request.resource.data.lastMessage == 'This message was deleted'
+          && resource.data.get('lastSenderId', '') == request.auth.uid;
+      }
+
+      allow get: if canChat(cid);
+
+      // Inbox queries: admins can list team/client rooms; everyone can list rooms they belong to.
+      allow list: if (isAdmin() && (cid == 'team' || resource.data.type == 'client'))
+        || (isActive() && request.auth.uid in resource.data.members);
+
+      allow create: if
+        // The team room (created on first use).
+        (cid == 'team' && isStaff()
+          && request.resource.data.keys().hasOnly(['type', 'title', 'members', 'createdAt'])
+          && request.resource.data.type == 'group'
+          && request.resource.data.members.size() == 0)
+        // A 1:1 chat, created with its first message, only between team members.
+        || (isDm(cid) && isStaff()
+          && request.auth.uid in cid.split('_')
+          && request.resource.data.type == 'direct'
+          && request.resource.data.members == cid.split('_')[1:3]
+          && isStaffUser(cid.split('_')[1])
+          && isStaffUser(cid.split('_')[2])
+          && request.resource.data.keys().hasOnly(
+               ['type', 'members', 'memberInfo', 'createdAt', 'lastMessage', 'lastMessageAt', 'lastSenderId', 'lastRead'])
+          && request.resource.data.get('lastRead', {}).keys().hasOnly([request.auth.uid])
+          && (request.resource.data.get('lastRead', {}).size() == 0
+              || request.resource.data.lastRead[request.auth.uid] == request.time)
+          && lastMessageOk())
+        // Client rooms are normally created by the Admin SDK.
+        || (isClientRoom(cid) && isAdmin());
+
+      allow update: if
+        (canChat(cid)
+          && changedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'lastRead', 'lastDelivered', 'mentionedAt', 'typing',
+                                    'clearedAt', 'hiddenFor', 'lastMention', 'lastMentionId'])
+          && (!lastMessageChanged() || (lastMessageOk() && (!isGroup(cid) || resource.data.get('archived', false) == false)))
+          && lastReadOk()
+          && lastDeliveredOk()
+          && typingOk()
+          && mentionedOk()
+          && lastMentionOk()
+          && clearedOk()
+          && convHiddenOk())
+        || (canChat(cid) && deletedPreviewOk())
+        || (isAdmin() && !isDm(cid) && !isGroup(cid) && lastReadOk() && lastDeliveredOk());
+
+      allow delete: if isAdmin() && !isDm(cid) && !isGroup(cid);
+
+      match /messages/{messageId} {
+        allow read: if canChat(cid);
+
+        function m() {
+          return request.resource.data;
+        }
+
+        function mentionsOk() {
+          return !('mentions' in m())
+            || (m().mentions is list
+                && m().mentions.size() <= 20
+                && !isDm(cid)
+                && (!isGroup(cid) || m().mentions.hasOnly(get(/databases/$(database)/documents/conversations/$(cid)).data.members))
+                && (!('everyone' in m().mentions) || (cid == 'team' && isAdmin())));
+        }
+
+        // Quoted reply: { id, senderName, text <= 140 }.
+        function replyOk() {
+          return !('replyTo' in m()) || m().replyTo == null
+            || (m().replyTo is map
+                && m().replyTo.keys().hasOnly(['id', 'senderName', 'text'])
+                && m().replyTo.keys().hasAll(['id', 'senderName', 'text'])
+                && m().replyTo.id is string && m().replyTo.id.size() > 0 && m().replyTo.id.size() <= 40
+                && m().replyTo.senderName is string && m().replyTo.senderName.size() <= 80
+                && m().replyTo.text is string && m().replyTo.text.size() <= 140);
+        }
+
+        // One photo/document. The file must sit in MY folder for THIS message:
+        // chat/{cid}/{myUid}/{messageId}/{file}. Never a download URL.
+        function attOk(a) {
+          return a is map
+            && a.keys().hasAll(['kind', 'path', 'name', 'size', 'mime'])
+            && a.keys().hasOnly(['kind', 'path', 'name', 'size', 'mime', 'width', 'height', 'blur', 'pages'])
+            && a.kind in ['image', 'file']
+            && a.path is string && a.path.size() <= 400
+            && a.path.matches('chat/' + cid + '/' + request.auth.uid + '/' + messageId + '/[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}')
+            && !a.path.matches('.*[.][.].*')
+            && a.name is string && a.name.size() > 0 && a.name.size() <= 200
+            && a.size is int && a.size > 0 && a.size <= 26214400
+            && a.mime is string && a.mime.size() <= 120
+            && ((a.kind == 'image' && a.mime.matches('image/(webp|jpeg|png|gif)') && a.size <= 10485760)
+                || (a.kind == 'file' && a.mime in [
+                  'application/pdf', 'application/msword',
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                  'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                  'text/plain', 'text/csv', 'application/zip']))
+            && a.get('width', 0) is int && a.get('height', 0) is int && a.get('pages', 0) is int
+            && (!('blur' in a) || (a.blur is string && a.blur.size() <= 4000
+                && a.blur.matches('data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+')));
+        }
+
+        function attAt(l, i) {
+          return l.size() <= i || attOk(l[i]);
+        }
+
+        function attachmentsOk() {
+          return (!('attachments' in m())
+              || (m().attachments is list && m().attachments.size() >= 1 && m().attachments.size() <= 10
+                  && attAt(m().attachments, 0) && attAt(m().attachments, 1) && attAt(m().attachments, 2)
+                  && attAt(m().attachments, 3) && attAt(m().attachments, 4) && attAt(m().attachments, 5)
+                  && attAt(m().attachments, 6) && attAt(m().attachments, 7) && attAt(m().attachments, 8)
+                  && attAt(m().attachments, 9)))
+            && (!('hasAttachments' in m()) || (m().hasAttachments == true && 'attachments' in m()));
+        }
+
+        allow create: if canChat(cid)
+          && (!isGroup(cid) || get(/databases/$(database)/documents/conversations/$(cid)).data.get('archived', false) == false)
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'senderRole', 'text', 'createdAt', 'mentions', 'replyTo',
+                                                   'attachments', 'hasAttachments'])
+          && mentionsOk()
+          && replyOk()
+          && attachmentsOk()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderRole == request.auth.token.role
+          && request.resource.data.senderName == myDoc().name
+          && request.resource.data.text is string
+          // The text is the caption when there are attachments, so it may be empty then.
+          && (request.resource.data.text.size() > 0 || 'attachments' in request.resource.data)
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.createdAt == request.time;
+
+        // "Delete for me": hiddenFor gains (or, for Undo, loses) exactly my uid. Any message.
+        function hideOk() {
+          return changedKeys().hasOnly(['hiddenFor'])
+            && selfToggled(resource.data.get('hiddenFor', []), m().hiddenFor);
+        }
+
+        // "Delete for everyone": the doc becomes a tombstone (never removed, so order, replies
+        // and read ticks keep working). My own message within 48 h, or an admin moderating the
+        // Team room / a client room (never someone's 1:1). Mentions and reply quote are cleared.
+        function tombstoneOk() {
+          return resource.data.get('deleted', false) != true
+            && resource.data.get('system', false) != true
+            && ((resource.data.senderId == request.auth.uid
+                  && request.time < resource.data.createdAt + duration.value(48, 'h'))
+                || (isAdmin() && !isDm(cid)))
+            && changedKeys().hasOnly(['text', 'deleted', 'deletedAt', 'deletedBy', 'mentions', 'replyTo',
+                                      'attachments', 'hasAttachments'])
+            && m().text == ''
+            && m().deleted == true
+            && m().deletedAt == request.time
+            && m().deletedBy == request.auth.uid
+            && !('mentions' in m())
+            && !('replyTo' in m())
+            && !('attachments' in m())
+            && !('hasAttachments' in m());
+        }
+
+        // No other edits: message text can never be changed.
+        allow update: if canChat(cid) && (hideOk() || tombstoneOk());
+
+        // Hard deletes only via the Admin SDK ("Clear chat for everyone") or admins in group rooms.
+        allow delete: if isAdmin() && !isDm(cid) && !isGroup(cid);
+      }
+    }
+
+    // ---------- content calendar ----------
+    // calendarItems hold internal details (assignees, checklists, repo/PR links): staff only.
+    // Every write goes through server actions (Admin SDK), which check owner / assignee /
+    // project-lead / team permissions. Clients read a safe projection, clientCalendar/{id},
+    // that exists only while the item is linked to them and client-visible.
+    function clientCalendarVisible(id) {
+      return isClient()
+        && exists(/databases/$(database)/documents/clientCalendar/$(id))
+        && get(/databases/$(database)/documents/clientCalendar/$(id)).data.clientId == request.auth.uid
+        && get(/databases/$(database)/documents/clientCalendar/$(id)).data.clientVisible == true;
+    }
+
+    match /calendarItems/{itemId} {
+      allow read: if isStaff();
+      allow write: if false;
+
+      // Comments: { byId, byName, text 1–2000, at == server time, kind "comment", clientVisible, mentions? }.
+      // Activity-log ("system") and approval entries are written by the server only.
+      // Clients see and write only client-visible comments, on their own visible items, without mentions.
+      match /comments/{commentId} {
+        function c() {
+          return request.resource.data;
+        }
+        function commentShapeOk() {
+          return c().keys().hasOnly(['byId', 'byName', 'text', 'at', 'kind', 'clientVisible', 'mentions'])
+            && c().keys().hasAll(['byId', 'byName', 'text', 'at', 'kind', 'clientVisible'])
+            && c().byId == request.auth.uid
+            && c().byName == myDoc().name
+            && c().text is string && c().text.size() >= 1 && c().text.size() <= 2000
+            && c().at == request.time
+            && c().kind == 'comment'
+            && c().clientVisible is bool
+            && (!('mentions' in c()) || (c().mentions is list && c().mentions.size() <= 20));
+        }
+
+        allow read: if isStaff()
+          || (clientCalendarVisible(itemId) && resource.data.clientVisible == true);
+
+        allow create: if commentShapeOk()
+          && ((isStaff() && exists(/databases/$(database)/documents/calendarItems/$(itemId)))
+              || (clientCalendarVisible(itemId) && c().clientVisible == true && !('mentions' in c())));
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /clientCalendar/{itemId} {
+      allow read: if isAdmin()
+        || (isClient() && resource.data.clientId == request.auth.uid && resource.data.clientVisible == true);
+      allow write: if false;
+    }
+
+    // Calendar reminders / approvals / mentions, written by the server for one person.
+    match /notifications/{notificationId} {
+      allow read: if isActive() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Office holidays (admin-managed through a server action).
+    match /settings/calendar {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // ---------- everything else ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
