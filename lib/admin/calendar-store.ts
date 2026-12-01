@@ -120,9 +120,12 @@ export async function sendCalendarNotifications(list: NotifyInput[], opts: { onl
   if (opts.push !== false) {
     // Group identical messages so each person gets one push per event.
     const groups = new Map<string, NotifyInput[]>();
-    todo.forEach((n) => groups.set(`${n.title}|${n.body}|${roleOf.get(n.uid)}`, [...(groups.get(`${n.title}|${n.body}|${roleOf.get(n.uid)}`) ?? []), n]));
+    todo.forEach((n) => {
+      const key = JSON.stringify([n.title, n.body, n.itemId, n.key, roleOf.get(n.uid)]);
+      groups.set(key, [...(groups.get(key) ?? []), n]);
+    });
     for (const g of groups.values()) {
-      await sendPush(g.map((n) => n.uid), { kind: "calendar", title: g[0].title, body: g[0].body, url: calendarHref(roleOf.get(g[0].uid)!, g[0].itemId) });
+      await sendPush(g.map((n) => n.uid), { kind: "calendar", title: g[0].title, body: g[0].body, id: g[0].itemId, tag: `calendar:${g[0].key}`, url: calendarHref(roleOf.get(g[0].uid)!, g[0].itemId) });
     }
   }
   return todo.length;

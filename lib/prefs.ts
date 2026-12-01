@@ -8,6 +8,10 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   cabin: true,
   update: true,
   messages: true,
+  directMessages: true,
+  groupMessages: true,
+  tasks: true,
+  calendar: true,
   mentions: true,
   muted: [],
 };
@@ -39,6 +43,10 @@ export function cleanPrefs(p: Partial<NotificationPrefs> | undefined | null): No
     cabin: b(p?.cabin, true),
     update: b(p?.update, true),
     messages: b(p?.messages, true),
+    directMessages: b(p?.directMessages, true),
+    groupMessages: b(p?.groupMessages, true),
+    tasks: b(p?.tasks, true),
+    calendar: b(p?.calendar, true),
     mentions: b(p?.mentions, true),
     muted: Array.isArray(p?.muted) ? p.muted.filter((x): x is string => typeof x === "string").slice(0, MAX_MUTED) : [],
   };

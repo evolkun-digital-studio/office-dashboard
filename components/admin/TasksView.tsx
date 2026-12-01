@@ -1,8 +1,9 @@
 "use client";
 
+import { VirtualList } from "@/components/ui/VirtualList";
 import { saveTask, deleteTask } from "@/lib/admin/tasks";
 import { useProjectSummaries } from "@/lib/firebase/project-hooks";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { useCreateIntent } from "@/components/layout/nav";
@@ -19,7 +20,6 @@ import type { AppUser, Task, TaskPriority, TaskStatus } from "@/types";
 type DateFilter = "all" | "overdue" | "today" | "week" | "pick";
 
 export function TasksView() {
-  const { data: tasks, loading } = useAllTasks();
   const { data: users } = useUsers();
   const { data: projects } = useProjectSummaries();
   const [projectFilter, setProjectFilter] = useState("");
@@ -29,6 +29,16 @@ export function TasksView() {
   const [pickedDate, setPickedDate] = useState(localDate());
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   useCreateIntent("task", () => setEditing("new"));
+
+  const [pageSize, setPageSize] = useState(100);
+  const today = localDate();
+  const { data: tasks, loading } = useAllTasks(true, {
+    assignedTo: employee === "all" ? undefined : employee,
+    status: status === "all" ? undefined : status,
+    projectId: projectFilter || undefined,
+    from: dateFilter === "today" ? today : dateFilter === "pick" ? pickedDate : dateFilter === "week" ? today : undefined,
+    to: dateFilter === "today" ? today : dateFilter === "pick" ? pickedDate : dateFilter === "week" ? localDate(new Date(Date.now() + 6 * 86400000)) : dateFilter === "overdue" ? today : undefined,
+  }, pageSize);
 
   const people = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const assignable = users.filter((u) => u.role === "employee" && u.status === "active");
@@ -69,7 +79,7 @@ export function TasksView() {
       <PageHeader
         label="Work"
         title="Tasks"
-        description={`${counts.pending} pending · ${counts.in_progress} in progress · ${counts.done} done`}
+        description={`Showing ${counts.pending} pending · ${counts.in_progress} in progress · ${counts.done} done`}
         actions={
           <button className="btn btn-primary" onClick={() => setEditing("new")}>
             Assign task
@@ -121,16 +131,14 @@ export function TasksView() {
         )}
       </div>
 
-      <ul className="list">
+      <div className="list" role="list">
         {loading && <Empty>Loading…</Empty>}
         {!loading && filtered.length === 0 && (
           <Empty>{tasks.length ? "No tasks match these filters." : "No tasks yet."}</Empty>
         )}
-        <AnimatePresence initial={false}>
-          {filtered.map((t) => (
-            <motion.li
+        <VirtualList items={filtered} itemKey={t => t.id}>{(t) => (
+            <motion.div
               key={t.id}
-              layout
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -165,10 +173,11 @@ export function TasksView() {
                   <StatusTag s={t.status} />
                 </span>
               </button>
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ul>
+            </motion.div>
+          )}</VirtualList>
+      </div>
+
+      {tasks.length >= pageSize && <button className="btn mt-4" disabled={loading} onClick={() => setPageSize(n => n + 100)}>{loading ? "Loading…" : "Load more tasks"}</button>}
 
       {editing && (
         <TaskModal

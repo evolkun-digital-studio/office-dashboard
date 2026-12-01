@@ -45,6 +45,10 @@ export interface NotificationPrefs {
   cabin: boolean;
   update: boolean;
   messages: boolean;
+  directMessages: boolean;
+  groupMessages: boolean;
+  tasks: boolean;
+  calendar: boolean;
   mentions: boolean;
   /** Muted conversation ids (no message sounds; @mentions still alert). */
   muted: string[];
@@ -241,6 +245,8 @@ export interface Attachment {
   height?: number;
   /** ~24px base64 placeholder for images. */
   blur?: string;
+  /** Compressed ≤240px inline preview, at most 10,000 characters; full image stays in Storage. */
+  thumbnail?: string;
   /** PDFs, when cheap to count. */
   pages?: number;
 }

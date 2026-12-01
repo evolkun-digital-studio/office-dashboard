@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, domMax, LazyMotion, m as motion } from "framer-motion";
 import { useEffect, useMemo } from "react";
 import { monthGrid, monthLabel, monthOf, shiftMonth, type Month } from "@/lib/analytics";
 import { formatDay, localDate } from "@/lib/utils";
@@ -61,7 +61,7 @@ export function MonthCalendar({
   };
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_300px] lg:gap-10">
+    <LazyMotion features={domMax}><div className="grid gap-8 lg:grid-cols-[1fr_300px] lg:gap-10">
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
           <AnimatePresence mode="wait" initial={false}>
@@ -222,7 +222,7 @@ export function MonthCalendar({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </div></LazyMotion>
   );
 }
 

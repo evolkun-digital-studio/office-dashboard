@@ -5,7 +5,7 @@ import { useActivity } from "@/components/activity/ActivityProvider";
 import { CabinBoard } from "@/components/admin/CabinBoard";
 import { TaskModal } from "@/components/admin/TasksView";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { useNow } from "@/components/ui/bits";
 import { IconBell, IconCalendar, IconChat, IconDoc, IconDoor, IconTasks, IconTodo, IconUpdate } from "@/components/ui/icons";
 import { isUnread, TEAM_ID } from "@/lib/chat";
@@ -25,7 +25,7 @@ const startOfToday = () => {
 
 export function AdminHome() {
   const { uid, profile } = useSession();
-  const { conversations } = useInbox();
+  const { conversations } = useInboxData();
   const { unreadCount: activity } = useActivity();
   const now = useNow(30_000);
   const today = localDate(new Date(now));

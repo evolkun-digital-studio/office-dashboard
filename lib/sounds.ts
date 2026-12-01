@@ -14,7 +14,7 @@ import { DEFAULT_PREFS } from "@/lib/prefs";
 import type { NotificationPrefs } from "@/types";
 
 /** "soft" = a quiet ping for a mention in the chat you're already looking at (follows the mentions setting). */
-export type SoundKind = "cabin" | "update" | "message" | "mention" | "soft";
+export type SoundKind = "cabin" | "update" | "message" | "mention" | "soft" | "task" | "calendar";
 export type AudioStatus = "running" | "suspended" | "unsupported";
 
 let ctx: AudioContext | null = null;
@@ -99,7 +99,7 @@ export function setSoundPrefs(p: NotificationPrefs) {
 }
 
 const enabled = (k: SoundKind) =>
-  k === "cabin" ? prefs.cabin : k === "update" ? prefs.update : k === "message" ? prefs.messages : prefs.mentions; // mention + soft
+  k === "task" ? prefs.tasks : k === "calendar" ? prefs.calendar : k === "cabin" ? prefs.cabin : k === "update" ? prefs.update : k === "message" ? prefs.messages : prefs.mentions; // mention + soft
 
 /* ---------------- synthesis ---------------- */
 
@@ -156,6 +156,8 @@ function updatePattern(c: AudioContext, out: AudioNode, t: number) {
 
 const PATTERNS: Record<SoundKind, (c: AudioContext, out: AudioNode, t: number) => void> = {
   message: messagePattern,
+  task: messagePattern,
+  calendar: messagePattern,
   mention: mentionPattern,
   soft: softPattern,
   cabin: cabinPattern,

@@ -1,8 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { VirtualList } from "@/components/ui/VirtualList";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { TAB_KINDS, useActivity, type ActivityItem, type ActivityTab } from "@/components/activity/ActivityProvider";
 import { useSession } from "@/components/auth/SessionProvider";
 import { PersonAvatar } from "@/components/chat/People";
@@ -21,7 +22,6 @@ export function ActivityView() {
   const { role } = useSession();
   const { items, unreadCount, isRead, markRead, markAllRead } = useActivity();
   const router = useRouter();
-  const now = useNow(30_000);
   const [tab, setTab] = useState<ActivityTab>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const tabs = role === "client" ? TABS.filter((t) => t.id === "all" || t.id === "mentions" || t.id === "calendar") : TABS;
@@ -82,21 +82,19 @@ export function ActivityView() {
         })}
       </div>
 
-      <ul className="list">
+      <div className="list" role="list">
         {visible.length === 0 && (
-          <li className="list-row flex flex-col items-center gap-2 py-14 text-center">
+          <div className="list-row flex flex-col items-center gap-2 py-14 text-center">
             <EmptyArt />
             <p className="text-[15px] font-semibold">Nothing here yet</p>
             <p className="meta max-w-xs">Mentions, cabin calls, update requests, task changes and calendar reminders will show up here.</p>
-          </li>
+          </div>
         )}
-        <AnimatePresence initial={false}>
-          {visible.map((i) => {
+        <VirtualList items={visible} itemKey={i => i.id}>{(i) => {
             const unread = !isRead(i);
             return (
-              <motion.li
+              <motion.div
                 key={i.id}
-                layout="position"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -119,7 +117,7 @@ export function ActivityView() {
                         <b className="font-semibold">{i.actor.name.split(" ")[0]}</b> {i.action}
                         {i.target && <b className="font-semibold"> {i.target}</b>}
                       </span>
-                      <span className="shrink-0 text-[12px] text-faint">{ago(i.at, now)}</span>
+                      <span className="shrink-0 text-[12px] text-faint"><RelativeActivityTime at={i.at} /></span>
                     </span>
                     {i.preview && <span className="mt-0.5 line-clamp-2 block text-[13.5px] text-muted">{i.preview}</span>}
                   </span>
@@ -127,11 +125,10 @@ export function ActivityView() {
                     {unread && <span className="block h-2 w-2 rounded-full bg-brand" aria-label="Unread" />}
                   </span>
                 </button>
-              </motion.li>
+              </motion.div>
             );
-          })}
-        </AnimatePresence>
-      </ul>
+          }}</VirtualList>
+      </div>
     </div>
   );
 }
@@ -170,3 +167,8 @@ function EmptyArt() {
     </svg>
   );
 }
+
+const RelativeActivityTime = memo(function RelativeActivityTime({ at }: { at: number }) {
+  const now = useNow(30000);
+  return <>{ago(at, now)}</>;
+});

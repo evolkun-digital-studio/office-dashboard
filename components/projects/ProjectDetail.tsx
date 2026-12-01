@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/components/auth/SessionProvider";
 import { PersonAvatar, ProfileCard } from "@/components/chat/People";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { TaskModal } from "@/components/admin/TasksView";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { Empty } from "@/components/ui/bits";
@@ -22,7 +22,7 @@ import { ProjectFiles } from "./ProjectFiles";
 import { ProjectCalendarTab } from "@/components/calendar/CalendarWidgets";
 
 export function ProjectDetail({ id }: { id: string }) {
-  const { uid, role } = useSession(), { byId } = useInbox(), router = useRouter(), toast = useToast();
+  const { uid, role } = useSession(), { byId } = useInboxData(), router = useRouter(), toast = useToast();
   const { data: project, loading } = useProject(id), { data: staff } = useStaff();
   const allowed = !!project && (role === "admin" || project.accessIds.includes(uid));
   const { data: tasks } = useProjectTasks(allowed ? id : null), { data: activity } = useProjectActivity(allowed ? id : null), { data: updates } = useProjectUpdates(allowed ? id : null);

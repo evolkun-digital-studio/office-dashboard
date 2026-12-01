@@ -80,7 +80,7 @@ remain the shared action styles. Pending installation keeps its button label and
 failure shows corrective inline text. Dismissal never removes the avatar-menu action.
 
 Use native buttons and links, visible focus and accessible names. Installation is a user
-gesture; notification permission is requested only from notification settings. Existing
+gesture; notification permission is requested only from a user tap in enrollment or notification settings. Existing
 150–250ms motion and the global reduced-motion override remain authoritative.
 
 ## Do's and Don'ts
@@ -89,3 +89,5 @@ gesture; notification permission is requested only from notification settings. E
 - Keep installation optional and hide prompts when already running standalone.
 - Keep private HTML and API responses out of service-worker caches.
 - Do not imply that tasks or messages can be edited offline.
+
+Notification enrollment reuses the surface, button, toast and profile settings styles. The first-device step is full-screen on phones; daily reminders float above navigation so content does not shift. Permission, delivery failure and Home Screen installation help remain visible inline. Device removal is reversible by enabling push again. NotificationSettings owns account preferences and device management; NotificationEnrollment owns onboarding and daily reminders, with browser permission/token state from lib/push.ts.

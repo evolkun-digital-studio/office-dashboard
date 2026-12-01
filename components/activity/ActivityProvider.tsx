@@ -1,15 +1,17 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePrefs } from "@/components/notify/PrefsProvider";
+import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { EVERYONE, isClearedForMe, mentionHref, TEAM_ID } from "@/lib/chat";
 import {
-  useAllTasks,
+  useRecentTasks,
   useCallsRange,
   useMyWaitingUpdateRequests,
   useStaff,
-  useTasksOf,
+
   useUpdateRequestsSince,
 } from "@/lib/firebase/hooks";
 import { addDaysTo, calendarHref, isClosed, type CalendarNotification } from "@/lib/calendar";
@@ -113,7 +115,9 @@ function readState(uid: string): ReadState {
 
 export function ActivityProvider({ children }: { children: React.ReactNode }) {
   const { uid, role } = useSession();
-  const { conversations } = useInbox();
+  const { prefs } = usePrefs();
+  const toast = useToast();
+  const { conversations } = useInboxData();
   const [since] = useState(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -130,8 +134,8 @@ export function ActivityProvider({ children }: { children: React.ReactNode }) {
   const madeCalls = useCallsRange("calledBy", role === "admin" ? uid : null, since, until);
   const myRequests = useMyWaitingUpdateRequests(role === "employee" ? uid : null);
   const allRequests = useUpdateRequestsSince(role === "admin", since);
-  const myTasks = useTasksOf(role === "employee" ? uid : null);
-  const allTasks = useAllTasks(role === "admin");
+  const myTasks = useRecentTasks(role === "employee", "createdAt", since, uid);
+  const allTasks = useRecentTasks(role === "admin", "completedAt", since);
   const calNotes = useMyNotifications(uid);
   const myCal = useMyCalendarItems(role !== "client" ? uid : null);
 
@@ -142,13 +146,14 @@ export function ActivityProvider({ children }: { children: React.ReactNode }) {
     const ids = new Set(calNotes.data.map((n) => n.id));
     if (seenNotes.current) {
       const fresh = calNotes.data.filter((n) => !seenNotes.current!.has(n.id) && Date.now() - tsMillis(n.at) < 5 * 60_000);
-      if (fresh.length) {
-        playSound("mention");
+      if (fresh.length && prefs.calendar) {
+        playSound("calendar");
+        if (!document.hidden) toast(fresh[0].title);
         if (document.hidden) showNotification("mention", fresh[0].title, { body: fresh[0].body, tag: `calendar:${fresh[0].id}`, onClick: () => window.location.assign(fresh[0].href) });
       }
     }
     seenNotes.current = ids;
-  }, [calNotes.data, calNotes.loading]);
+  }, [calNotes.data, calNotes.loading, prefs.calendar, toast]);
 
   const [read, setRead] = useState<ReadState>({ allAt: Date.now() - 86_400_000, ids: [] });
   useEffect(() => {

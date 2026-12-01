@@ -1,0 +1,16 @@
+{
+  "scenario": "Actual MyTasksPage, mocked persisted pending task and deferred server action rejection",
+  "optimistic": {
+    "selected": "In progress",
+    "allDisabled": true,
+    "calls": 1
+  },
+  "rollback": {
+    "selected": "Pending",
+    "allEnabled": true,
+    "toasts": [
+      "Couldn’t update the task. Your previous status was restored."
+    ],
+    "calls": 1
+  }
+}

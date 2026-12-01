@@ -1,7 +1,7 @@
 "use client";
 
 import { addDoc, collection, deleteDoc, doc, updateDoc, writeBatch } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { Empty, PageHeader } from "@/components/ui/bits";

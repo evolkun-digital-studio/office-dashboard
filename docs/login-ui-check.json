@@ -1,0 +1,9 @@
+{
+  "scenario": "Actual LoginForm with deferred SDK/session cleanup fixtures",
+  "emptyValidationFocus": true,
+  "firebaseErrorMessage": true,
+  "passwordRetainedOnError": true,
+  "retryEnabled": true,
+  "cleanupCompletesBeforeSignIn": true,
+  "successfulEmployeeRoute": true
+}

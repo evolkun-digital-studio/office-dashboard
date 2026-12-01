@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/components/auth/SessionProvider";
 import { repairReceiptDirectories, syncMyProfile } from "@/lib/admin/profile";
 import {
@@ -79,6 +80,26 @@ interface InboxValue {
 }
 
 const InboxContext = createContext<InboxValue | null>(null);
+type InboxData = Pick<InboxValue, "conversations" | "byId" | "receiptPeople">;
+const InboxDataContext = createContext<InboxData | null>(null);
+const InboxSummaryContext = createContext<{ unreadCount: number; mentionCount: number } | null>(null);
+const InboxThreadContext = createContext<Pick<InboxValue, "setActiveId" | "receiptPeople"> | null>(null);
+
+export function useInboxData() {
+  const value = useContext(InboxDataContext);
+  if (!value) throw new Error("useInboxData must be used inside <InboxProvider>");
+  return value;
+}
+export function useInboxSummary() {
+  const value = useContext(InboxSummaryContext);
+  if (!value) throw new Error("useInboxSummary must be used inside <InboxProvider>");
+  return value;
+}
+export function useInboxThread() {
+  const value = useContext(InboxThreadContext);
+  if (!value) throw new Error("useInboxThread must be used inside <InboxProvider>");
+  return value;
+}
 
 export function useInbox() {
   const v = useContext(InboxContext);
@@ -101,8 +122,9 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
   const { data: staffData } = useStaff(staff && ready);
   const receiptPeople = useMemo(() => staffData.map((p) => ({ ...p, photo: p.photoThumb ?? p.photo })), [staffData]);
   const people = useMemo(() => new Map(receiptPeople.map((p) => [p.id, p])), [receiptPeople]);
-  const { isMuted } = usePrefs();
+  const { isMuted, prefs } = usePrefs();
   const router = useRouter();
+  const toast = useToast();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mentionAlerts, setMentionAlerts] = useState<MentionAlert[]>([]);
   const dismissMention = useCallback((id: string) => setMentionAlerts((xs) => xs.filter((x) => x.id !== id)), []);
@@ -213,6 +235,7 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
     const away = (c: Conversation) => c.id !== activeId || !visible;
 
     const fresh = conversations.flatMap((c) => {
+      if (!prefs.mentions) return [];
       const lm = unreadLastMention(c, uid);
       if (!lm || historic.current?.has(lm.messageId) || shownIds.has(lm.messageId)) return [];
       if (tsMillis(lm.at) < loadedAt.current - 60_000) return []; // older than this tab
@@ -230,6 +253,8 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
         c.lastSenderId !== uid &&
         tsMillis(c.lastMessageAt) > (prev.get(c.id) ?? 0) &&
         away(c) &&
+        prefs.messages &&
+        (c.id.startsWith("dm_") ? prefs.directMessages : prefs.groupMessages) &&
         !isMuted(c.id) &&
         !mentionedIds.has(c.id),
     );
@@ -258,6 +283,13 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
     } else if (messages.length) {
       playSound("message");
       vibrate(60);
+      if (visible) {
+        const conversation = messages[0];
+        const base = role === "client" ? "/client/chat" : role === "admin" ? "/admin/chat" : "/dashboard/chat";
+        toast(`${senderOf(conversation) ?? "New message"}: ${(conversation.lastMessage || "New attachment").slice(0, 100)}`, "default", {
+          action: { label: "Open", onClick: () => router.push(role === "client" ? base : `${base}?c=${encodeURIComponent(conversation.id)}`) },
+        });
+      }
     }
     if (!visible) {
       messages.forEach((c) =>
@@ -268,7 +300,7 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
         }),
       );
     }
-  }, [conversations, uid, role, activeId, allLoaded, people, isMuted, router]);
+  }, [conversations, uid, role, activeId, allLoaded, people, isMuted, prefs.messages, prefs.directMessages, prefs.groupMessages, prefs.mentions, router, toast]);
 
   // Advancing the read watermark (including on another device) clears its pop-ups.
   useEffect(() => {
@@ -281,7 +313,21 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
     });
   }, [activeId, byId, uid]);
 
+  // Most screens only need messages/receipts. Typing changes belong to the open
+  // chat and must not invalidate home, search, activity, or navigation badges.
+  const stableData = useRef<{ key: string; conversations: Conversation[] }>({ key: "", conversations: [] });
+  const withoutTyping = conversations.map(({ typing: _typing, ...conversation }) => conversation as Conversation);
+  const dataKey = JSON.stringify(withoutTyping);
+  if (stableData.current.key !== dataKey) stableData.current = { key: dataKey, conversations: withoutTyping };
+  const dataConversations = stableData.current.conversations;
+  const dataValue = useMemo(() => ({ conversations: dataConversations, byId: new Map(dataConversations.map(c => [c.id, c])), receiptPeople }), [dataConversations, receiptPeople]);
+  const summaryValue = useMemo(() => ({ unreadCount, mentionCount }), [unreadCount, mentionCount]);
+  const threadValue = useMemo(() => ({ setActiveId, receiptPeople }), [setActiveId, receiptPeople]);
+
   return (
+    <InboxSummaryContext.Provider value={summaryValue}>
+    <InboxDataContext.Provider value={dataValue}>
+    <InboxThreadContext.Provider value={threadValue}>
     <InboxContext.Provider
       value={{
         receiptPeople,
@@ -299,6 +345,9 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
     >
       {children}
     </InboxContext.Provider>
+    </InboxThreadContext.Provider>
+    </InboxDataContext.Provider>
+    </InboxSummaryContext.Provider>
   );
 }
 

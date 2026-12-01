@@ -1,11 +1,11 @@
 "use client";
 
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { PersonAvatar } from "@/components/chat/People";
 import { IconBriefcase, IconChat, IconHash, IconSearch, IconTasks } from "@/components/ui/icons";
 import { clearedTime, dmId, dmPartner, TEAM_ID } from "@/lib/chat";
@@ -37,7 +37,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 function Palette({ onClose }: { onClose: () => void }) {
   const { uid, role } = useSession();
   const router = useRouter();
-  const { conversations } = useInbox();
+  const { conversations } = useInboxData();
   const staff = useStaff(role !== "client");
   const allTasks = useAllTasks(role === "admin");
   const myTasks = useTasksOf(role === "employee" ? uid : null);

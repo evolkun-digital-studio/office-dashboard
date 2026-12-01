@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
@@ -20,7 +21,7 @@ export interface Session {
  * signature AND that the user's refresh tokens have not been revoked
  * (kick-out / ban / removal), and that the Firestore user is still active.
  */
-export async function getSession(): Promise<Session | null> {
+export const getSession = cache(async (): Promise<Session | null> => {
   const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!cookie) return null;
   try {
@@ -33,7 +34,7 @@ export async function getSession(): Promise<Session | null> {
   } catch {
     return null;
   }
-}
+});
 
 /** Use in server layouts/pages. Redirects instead of throwing. */
 export async function requireRolePage(role: Role): Promise<Session> {

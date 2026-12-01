@@ -314,16 +314,24 @@ h4 {
 /* Thin scrollbars inside the content panel. */
 .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
+/* Standard scrollbar geometry, including Firefox and current Chromium. */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+/* Skip offscreen work in long sections while preserving measured geometry. */
+.deferred-section { content-visibility: auto; contain-intrinsic-size: auto 480px; }
+
+@media (max-width: 767px) {
+  [class*="backdrop-blur"] { backdrop-filter: none; background-color: var(--surface); }
+}
+
 /* Soft blur-in for page content. */
 @keyframes reveal {
   from {
     opacity: 0;
-    filter: blur(6px);
     transform: translateY(4px);
   }
   to {
     opacity: 1;
-    filter: blur(0);
     transform: none;
   }
 }

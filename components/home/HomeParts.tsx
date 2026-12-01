@@ -1,7 +1,7 @@
 "use client";
 
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -252,11 +252,11 @@ export function QuickBox({
     setCmd(null);
     try {
       if (kind === "call") {
-        await addDoc(collection(db(), "calls"), { employeeId: person.id, calledBy: uid, calledAt: serverTimestamp(), status: "waiting", acknowledgedAt: null });
-        void pushToEmployees([person.id], "cabin");
+        const call = await addDoc(collection(db(), "calls"), { employeeId: person.id, calledBy: uid, calledAt: serverTimestamp(), status: "waiting", acknowledgedAt: null });
+        void pushToEmployees([person.id], "cabin", { [person.id]: call.id });
         toast(`Called ${person.name.split(" ")[0]} to the cabin`);
       } else {
-        await addDoc(collection(db(), "updateRequests"), {
+        const request = await addDoc(collection(db(), "updateRequests"), {
           employeeId: person.id,
           requestedBy: uid,
           requestedAt: serverTimestamp(),
@@ -265,7 +265,7 @@ export function QuickBox({
           answeredAt: null,
           source: "manual",
         });
-        void pushToEmployees([person.id], "update");
+        void pushToEmployees([person.id], "update", { [person.id]: request.id });
         toast(`Asked ${person.name.split(" ")[0]} for an update`);
       }
       setText("");

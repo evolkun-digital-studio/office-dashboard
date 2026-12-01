@@ -1,0 +1,8 @@
+{
+  "scenario": "Actual PwaProvider, controlled install event, mobile viewport",
+  "bannerAbsentBeforeInteraction": true,
+  "installMenuAvailableImmediately": true,
+  "bannerShownAfterInteraction": true,
+  "dismissalPreservesInstall": true,
+  "explicitInstallPrompts": 1
+}

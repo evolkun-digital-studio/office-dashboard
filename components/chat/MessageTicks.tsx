@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import type { MessageStatus } from "@/lib/chat-status";
 
 export function MessageTicks({ state }: { state: MessageStatus }) {

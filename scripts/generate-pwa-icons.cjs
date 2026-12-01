@@ -11,6 +11,7 @@ async function main() {
   await fs.mkdir(output, { recursive: true });
   for (const [name, size, maskable] of [["icon-192.png", 192, false], ["icon-512.png", 512, false], ["icon-maskable-512.png", 512, true], ["apple-touch-icon.png", 180, false]]) await sharp(tile(maskable)).resize(size, size).png().toFile(path.join(output, name));
   await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${mark}</svg>`)).resize(96, 96).png().toFile(path.join(output, "badge-96.png"));
+  await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${mark}</svg>`)).resize(72, 72).png().toFile(path.join(output, "badge-72.png"));
   const images = await Promise.all([16, 32, 48].map((size) => sharp(tile()).resize(size, size).png().toBuffer()));
   const header = Buffer.alloc(6 + 16 * images.length);
   header.writeUInt16LE(1, 2); header.writeUInt16LE(images.length, 4);

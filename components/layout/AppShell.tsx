@@ -5,11 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityProvider, useActivity } from "@/components/activity/ActivityProvider";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxSummary } from "@/components/chat/InboxProvider";
 import { PersonAvatar } from "@/components/chat/People";
 import { SearchPalette } from "@/components/layout/SearchPalette";
 import { MenuItem, Popover } from "@/components/layout/Popover";
 import { emitCreate, isActivePath, isFullScreenRoute, navFor, titleFor, type NavItem } from "@/components/layout/nav";
+import { NotificationEnrollment, useDevicePush } from "@/components/notify/NotificationEnrollment";
 import { SoundButton, SoundNudge } from "@/components/notify/SoundBanner";
 import { useDarkMode } from "@/components/ui/bits";
 import {
@@ -138,6 +139,7 @@ function Shell({ role, children }: { role: Role; children: React.ReactNode }) {
       </div>
       {!immersive && <MobileTabBar role={role} />}
       <SoundNudge />
+      <NotificationEnrollment />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
@@ -146,7 +148,7 @@ function Shell({ role, children }: { role: Role; children: React.ReactNode }) {
 /* ---------------- rail ---------------- */
 
 function useBadge(item: NavItem) {
-  const { unreadCount } = useInbox();
+  const { unreadCount } = useInboxSummary();
   const { unreadCount: activity } = useActivity();
   return item.badge === "chat" ? unreadCount : item.badge === "activity" ? activity : 0;
 }
@@ -294,6 +296,7 @@ function CreateMenu({ role, open, onClose, className }: { role: Role; open: bool
 
 function AccountButton({ className, size = 36, onLight }: { className: string; size?: number; onLight?: boolean }) {
   const { profile, role, logout } = useSession();
+  const pushEnabled = useDevicePush();
   const { available: canInstall, busy: installing, install } = useOfficeInstall();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -305,7 +308,7 @@ function AccountButton({ className, size = 36, onLight }: { className: string; s
         type="button"
         data-popover-trigger
         onClick={() => setOpen((v) => !v)}
-        aria-label="Your account"
+        aria-label={pushEnabled ? "Your account" : "Your account, notifications are off"}
         aria-haspopup="menu"
         aria-expanded={open}
         className={`relative flex cursor-pointer rounded-[10px] ring-2 transition-shadow duration-150 ${onLight ? "ring-line hover:ring-brand/40" : "ring-white/30 hover:ring-white/60"}`}
@@ -313,6 +316,7 @@ function AccountButton({ className, size = 36, onLight }: { className: string; s
         <span className="overflow-hidden rounded-[10px]">
           {profile ? <PersonAvatar person={profile} size={size} /> : <span className="block bg-white/20" style={{ width: size, height: size }} />}
         </span>
+        {!pushEnabled && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-surface" aria-hidden />}
         <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-success ring-2 ${onLight ? "ring-surface" : "ring-[var(--rail)]"}`} aria-hidden />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} label="Account" className={className}>

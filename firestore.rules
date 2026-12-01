@@ -80,13 +80,17 @@ service cloud.firestore {
     function prefsOk(d, ch) {
       return !('notificationPrefs' in ch)
         || (d.notificationPrefs is map
-            && d.notificationPrefs.keys().hasOnly(['volume', 'cabin', 'update', 'messages', 'mentions', 'muted'])
+            && d.notificationPrefs.keys().hasOnly(['volume', 'cabin', 'update', 'messages', 'mentions', 'muted', 'directMessages', 'groupMessages', 'tasks', 'calendar'])
             && (!('volume' in d.notificationPrefs)
                 || (d.notificationPrefs.volume is number && d.notificationPrefs.volume >= 0 && d.notificationPrefs.volume <= 1))
             && d.notificationPrefs.get('cabin', true) is bool
             && d.notificationPrefs.get('update', true) is bool
             && d.notificationPrefs.get('messages', true) is bool
             && d.notificationPrefs.get('mentions', true) is bool
+            && d.notificationPrefs.get('directMessages', true) is bool
+            && d.notificationPrefs.get('groupMessages', true) is bool
+            && d.notificationPrefs.get('tasks', true) is bool
+            && d.notificationPrefs.get('calendar', true) is bool
             && d.notificationPrefs.get('muted', []) is list
             && d.notificationPrefs.get('muted', []).size() <= 200);
     }
@@ -359,8 +363,11 @@ service cloud.firestore {
       allow read, delete: if isSelf(uid);
       allow create, update: if isSelf(uid) && isActive()
         && token.size() <= 4096
-        && request.resource.data.keys().hasOnly(['createdAt', 'userAgent'])
-        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['createdAt', 'lastSeenAt', 'platform', 'userAgent'])
+        && request.resource.data.createdAt is timestamp
+        && (request.resource.data.createdAt == request.time || (resource != null && request.resource.data.createdAt == resource.data.createdAt))
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.platform in ['ios', 'android', 'desktop']
         && request.resource.data.userAgent is string
         && request.resource.data.userAgent.size() <= 300;
     }
@@ -635,7 +642,7 @@ service cloud.firestore {
         function attOk(a) {
           return a is map
             && a.keys().hasAll(['kind', 'path', 'name', 'size', 'mime'])
-            && a.keys().hasOnly(['kind', 'path', 'name', 'size', 'mime', 'width', 'height', 'blur', 'pages'])
+            && a.keys().hasOnly(['kind', 'path', 'name', 'size', 'mime', 'width', 'height', 'blur', 'thumbnail', 'pages'])
             && a.kind in ['image', 'file']
             && a.path is string && a.path.size() <= 400
             && a.path.matches('chat/' + cid + '/' + request.auth.uid + '/' + messageId + '/[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}')
@@ -651,6 +658,8 @@ service cloud.firestore {
                   'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
                   'text/plain', 'text/csv', 'application/zip']))
             && a.get('width', 0) is int && a.get('height', 0) is int && a.get('pages', 0) is int
+            && (!('thumbnail' in a) || (a.kind == 'image' && a.thumbnail is string && a.thumbnail.size() <= 10000
+                && a.thumbnail.matches('data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+')))
             && (!('blur' in a) || (a.blur is string && a.blur.size() <= 4000
                 && a.blur.matches('data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+')));
         }

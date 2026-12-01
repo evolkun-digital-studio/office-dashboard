@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { usePrefs } from "@/components/notify/PrefsProvider";
 import { PersonAvatar, RoleTag } from "@/components/chat/People";
 import { Dot } from "@/components/ui/bits";

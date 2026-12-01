@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { PersonAvatar } from "./People";
 import type { MessageReceipt } from "@/lib/chat-status";

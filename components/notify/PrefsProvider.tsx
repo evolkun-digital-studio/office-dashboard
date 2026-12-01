@@ -4,6 +4,7 @@ import { doc, updateDoc } from "firebase/firestore";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { cleanPrefs, readLocalPrefs, writeLocalPrefs } from "@/lib/prefs";
+import { useToast } from "@/components/ui/Toast";
 import { setSoundPrefs } from "@/lib/sounds";
 import type { AppUser, NotificationPrefs } from "@/types";
 
@@ -29,17 +30,26 @@ export function usePrefs(): PrefsValue {
 export function PrefsProvider({ uid, profile, children }: { uid: string; profile: AppUser | null; children: React.ReactNode }) {
   const [prefs, setState] = useState<NotificationPrefs>(() => cleanPrefs(typeof window === "undefined" ? {} : readLocalPrefs()));
   const latest = useRef(prefs);
+  const toast = useToast();
 
   const remote = profile?.notificationPrefs;
   const remoteKey = remote ? JSON.stringify(remote) : "";
   useEffect(() => {
-    if (!remote) return;
+    if (!profile) return;
+    if (!remote) {
+      const defaults = cleanPrefs({});
+      latest.current = defaults;
+      setState(defaults);
+      writeLocalPrefs(defaults);
+      void updateDoc(doc(db(), "users", uid), { notificationPrefs: defaults }).catch(console.error);
+      return;
+    }
     const p = cleanPrefs(remote);
     latest.current = p;
     setState(p);
     writeLocalPrefs(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remoteKey]);
+  }, [remoteKey, uid, !!profile]);
 
   useEffect(() => setSoundPrefs(prefs), [prefs]);
 
@@ -53,9 +63,10 @@ export function PrefsProvider({ uid, profile, children }: { uid: string; profile
         await updateDoc(doc(db(), "users", uid), { notificationPrefs: next });
       } catch (err) {
         console.error(err); // still saved on this device
+        toast("Preferences saved on this device, but couldn’t sync to your account. Try again when connected.", "error");
       }
     },
-    [uid],
+    [uid, toast],
   );
 
   const isMuted = useCallback((cid: string) => prefs.muted.includes(cid), [prefs.muted]);

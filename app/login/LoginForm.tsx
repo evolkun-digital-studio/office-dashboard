@@ -1,13 +1,18 @@
 "use client";
 
-import { FirebaseError } from "firebase/app";
-import { browserLocalPersistence, setPersistence, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ui/bits";
 import { Logo, LogoMark } from "@/components/ui/Logo";
-import { clientAuth } from "@/lib/firebase/client";
 import { loginIdToEmail } from "@/lib/constants";
+
+// Download auth while a person types, rather than on the initial login paint.
+let sdk: Promise<[typeof import("firebase/auth"), typeof import("@/lib/firebase/client")]> | undefined;
+function loginSdk() {
+  if (!sdk) sdk = Promise.all([import("firebase/auth"), import("@/lib/firebase/client")]).catch(error => { sdk = undefined; throw error; });
+  return sdk;
+}
+const warmAuth = () => { void loginSdk().catch(() => {}); };
 
 const REASONS: Record<string, string> = {
   kicked: "You were signed out by an administrator.",
@@ -20,7 +25,7 @@ const REASONS: Record<string, string> = {
 const NOTICES = new Set(["password-changed"]);
 
 function messageFor(err: unknown): string {
-  if (err instanceof FirebaseError) {
+  if (err && typeof err === "object" && "code" in err) {
     switch (err.code) {
       case "auth/invalid-credential":
       case "auth/wrong-password":
@@ -46,20 +51,31 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(reason ? REASONS[reason] ?? null : null);
+  const cleanup = useRef<Promise<void> | null>(null);
   const notice = !!reason && NOTICES.has(reason) && error === REASONS[reason];
 
   // Arriving here with a reason means the old session is dead: clear both sides.
   useEffect(() => {
     if (!reason) return;
-    signOut(clientAuth()).catch(() => {});
-    fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+    cleanup.current = Promise.all([
+      loginSdk().then(([auth, { clientAuth }]) => auth.signOut(clientAuth())),
+      fetch("/api/auth/session", { method: "DELETE" }),
+    ]).then(() => {}).catch(() => {});
   }, [reason]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    if (!loginId.trim() || !password) {
+      setError("Enter your login ID and password.");
+      e.currentTarget.querySelector<HTMLInputElement>(!loginId.trim() ? 'input[autocomplete="username"]' : 'input[type="password"]')?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
+      await cleanup.current;
+      const [{ browserLocalPersistence, setPersistence, signInWithEmailAndPassword, signOut }, { clientAuth }] = await loginSdk();
       await setPersistence(clientAuth(), browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(clientAuth(), loginIdToEmail(loginId), password);
       const idToken = await cred.user.getIdToken(true);
@@ -106,7 +122,7 @@ export function LoginForm() {
         </div>
 
         <div className="flex flex-1 items-center justify-center">
-          <form onSubmit={onSubmit} className="reveal w-full max-w-[380px] rounded-xl border border-line bg-surface p-6 shadow-soft sm:p-8">
+          <form noValidate onSubmit={onSubmit} className="reveal w-full max-w-[380px] rounded-xl border border-line bg-surface p-6 shadow-soft sm:p-8">
             <h1 className="text-[26px] font-semibold tracking-[-0.015em]">Welcome back</h1>
             <p className="meta mb-7 mt-1">Sign in to your Office account.</p>
 
@@ -118,7 +134,7 @@ export function LoginForm() {
                 autoCapitalize="none"
                 spellCheck={false}
                 value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
+                onChange={(e) => { setLoginId(e.target.value); warmAuth(); }}
                 required
                 autoFocus
                 aria-describedby="login-id-hint"
@@ -135,7 +151,7 @@ export function LoginForm() {
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setPassword(e.target.value); warmAuth(); }}
                 required
               />
             </label>

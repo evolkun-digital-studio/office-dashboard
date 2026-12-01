@@ -1,15 +1,17 @@
 "use client";
 
+import { VirtualMessage } from "./VirtualMessage";
 import { Timestamp } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { ClearDialog, DeleteDialog, Menu, NoEntryIcon, type ClearKind, type EveryoneState, type MenuItem } from "@/components/chat/ChatActions";
-import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import dynamic from "next/dynamic";
+const AttachmentPreview = dynamic(() => import("@/components/chat/AttachmentPreview").then(m => m.AttachmentPreview), { ssr: false });
 import { DocCard, ImageGrid, Lightbox, type ViewAttachment } from "@/components/chat/Attachments";
 import { Composer, type ComposerHandle } from "@/components/chat/Composer";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxThread } from "@/components/chat/InboxProvider";
 import { MessageText } from "@/components/chat/MessageText";
 import { MessageInfo } from "@/components/chat/MessageInfo";
 import { MessageTicks } from "@/components/chat/MessageTicks";
@@ -95,6 +97,7 @@ interface OutFile {
   width?: number;
   height?: number;
   blur?: string;
+  thumbnail?: string;
   pages?: number;
   progress: number;
   state: "queued" | "uploading" | "done" | "failed";
@@ -139,9 +142,8 @@ export function ChatThread({
   headerAvatar,
 }: Props) {
   const { uid, role, profile } = useSession();
-  const { setActiveId, receiptPeople } = useInbox();
+  const { setActiveId, receiptPeople } = useInboxThread();
   const toast = useToast();
-  const now = useNow(2000);
   const [max, setMax] = useState(PAGE);
   const clearedAt = conversation?.clearedAt?.[uid] ?? null;
   const clearedMs = tsMillis(clearedAt);
@@ -332,6 +334,9 @@ export function ChatThread({
     };
   }, [conversationId, uid, newest?.id, newest?.pending, newest?.local, newest?.createdAt, conversation, infoFor, sheetFor, viewer]);
 
+  const scrollFrame = useRef<number | null>(null);
+  useEffect(() => () => { if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current); }, []);
+
   /* ----- scrolling ----- */
 
   const updateBottom = () => {
@@ -445,14 +450,14 @@ export function ChatThread({
   const uploadOne = async (o: Outgoing, f: OutFile, index: number): Promise<Attachment> => {
     if (f.att) return f.att;
     let blob: Blob = f.blob ?? f.file;
-    let { mime, width, height, blur, pages, name } = f;
+    let { mime, width, height, blur, thumbnail, pages, name } = f;
     if (f.kind === "image" && !f.blob) {
       const img = await prepareImage(f.file);
       blob = img.blob;
       mime = img.mime;
-      ({ width, height, blur } = img);
+      ({ width, height, blur, thumbnail } = img);
       if (img.mime !== f.file.type) name = name.replace(/\.[^.]+$/, "") + (img.mime === "image/webp" ? ".webp" : ".jpg");
-      patchFile(o.id, f.key, { blob, mime, width, height, blur, name, size: blob.size });
+      patchFile(o.id, f.key, { blob, mime, width, height, blur, thumbnail, name, size: blob.size });
     } else if (f.kind === "file" && ext(f.name) === "pdf" && pages === undefined) {
       pages = await pdfPageCount(f.file);
       patchFile(o.id, f.key, { pages });
@@ -469,7 +474,7 @@ export function ChatThread({
       patchFile(o.id, f.key, { state: "failed" });
       throw err;
     }
-    const att: Attachment = { kind: f.kind, path, name, size: blob.size, mime, width, height, blur, pages };
+    const att: Attachment = { kind: f.kind, path, name, size: blob.size, mime, width, height, blur, thumbnail, pages };
     patchFile(o.id, f.key, { state: "done", progress: 1, att });
     return att;
   };
@@ -771,18 +776,6 @@ export function ChatThread({
 
   /* ----- typing ----- */
 
-  const typists = typingNow(conversation, uid, now)
-    .map((id) => nameOf(id)?.split(" ")[0])
-    .filter(Boolean) as string[];
-  const typingLine =
-    typists.length === 0
-      ? null
-      : typists.length === 1
-        ? `${typists[0]} is typing…`
-        : typists.length === 2
-          ? `${typists[0]} and ${typists[1]} are typing…`
-          : "Several people are typing…";
-
   const openImages = useCallback((list: ViewAttachment[], index: number) => setViewer({ items: list, index }), []);
 
   const canOpenProfile = (r: string) => !!onProfile && role !== "client" && r !== "client";
@@ -901,19 +894,7 @@ export function ChatThread({
               {headerAvatar}
               <span className="block min-w-0 flex-1">
               <span className="block truncate text-[15px] font-medium">{title}</span>
-              <AnimatePresence mode="wait" initial={false}>
-                {typingLine ? (
-                  <motion.span key="typing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="block truncate text-[13px] text-accent">
-                    {typingLine}
-                  </motion.span>
-                ) : (
-                  subtitle && (
-                    <motion.span key="sub" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="meta block truncate">
-                      {subtitle}
-                    </motion.span>
-                  )
-                )}
-              </AnimatePresence>
+              <TypingStatus conversation={conversation} uid={uid} nameOf={bubbleName} subtitle={subtitle} />
               </span>
             </button>
             {headerRight}
@@ -938,7 +919,7 @@ export function ChatThread({
       <div className="relative min-h-0 flex-1">
         <div
           ref={scroller}
-          onScroll={onScroll}
+          onScroll={() => { if (scrollFrame.current === null) scrollFrame.current = requestAnimationFrame(() => { scrollFrame.current = null; onScroll(); }); }}
           className="chat-pattern relative h-full overflow-y-auto overscroll-contain px-3 pb-4 pt-2 sm:px-6 lg:px-10"
           role="log"
           aria-live="polite"
@@ -992,7 +973,7 @@ export function ChatThread({
                   const mine = m.senderId === uid;
                   const receipt = receipts.get(m.id);
                   return (
-                    <motion.div key={m.id} layout="position" transition={{ duration: .2 }}>
+                    <VirtualMessage key={m.id} id={m.id} enabled={items.length > 50} keepMounted={m.id === newest?.id || highlight === m.id || selecting}>
                     <Bubble
                       key={m.id}
                       m={m}
@@ -1034,34 +1015,14 @@ export function ChatThread({
                         </> : <span>Seen {clock(receipt.read[0].at)}</span>}
                       </motion.button>
                     )}
-                    </motion.div>
+                    </VirtualMessage>
                   );
                 })}
               </AnimatePresence>
             </section>
           ))}
 
-          <AnimatePresence>
-            {typingLine && (
-              <motion.div
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="mt-3 inline-flex items-center gap-1 rounded-[12px] border border-line bg-surface px-3 py-2"
-                aria-hidden
-              >
-                {[0, 1, 2].map((i) => (
-                  <motion.span
-                    key={i}
-                    className="h-1.5 w-1.5 rounded-full bg-faint"
-                    animate={{ opacity: [0.3, 1, 0.3] }}
-                    transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.18 }}
-                  />
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <TypingStatus conversation={conversation} uid={uid} nameOf={bubbleName} dots />
         </div>
 
         {/* jump to latest */}
@@ -1261,7 +1222,6 @@ const Bubble = memo(function Bubble(props: {
 
   return (
     <motion.div
-      id={`m-${m.id}`}
       exit={{ opacity: 0, height: 0, marginTop: 0, overflow: "hidden" }}
       transition={{ duration: 0.2, ease: "easeOut" }}
       className={`group/msg relative flex flex-col overflow-visible ${mine ? "items-end" : "items-start"} ${first ? "mt-3" : "mt-0.5"} ${
@@ -1571,3 +1531,16 @@ function ThreadSkeleton() {
 function docMime(name: string) {
   return DOC_TYPES[ext(name)] ?? "application/octet-stream";
 }
+
+// Only this small indicator ticks; the message list remains unchanged every two seconds.
+const TypingStatus = memo(function TypingStatus({ conversation, uid, nameOf, subtitle, dots }: {
+  conversation?: Conversation; uid: string; nameOf: (id: string) => string | undefined;
+  subtitle?: React.ReactNode; dots?: boolean;
+}) {
+  const now = useNow(2000);
+  const people = typingNow(conversation, uid, now).map(id => nameOf(id)?.split(" ")[0]).filter(Boolean);
+  const text = people.length === 1 ? people[0] + " is typing…" : people.length === 2
+    ? people.join(" and ") + " are typing…" : people.length ? "Several people are typing…" : null;
+  if (dots) return text ? <span className="meta mt-3 inline-block rounded-xl border border-line bg-surface px-3 py-2" role="status">{text}</span> : null;
+  return <span className={text ? "block truncate text-[13px] text-accent" : "meta block truncate"}>{text ?? subtitle}</span>;
+});

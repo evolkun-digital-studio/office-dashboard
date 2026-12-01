@@ -1,7 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { useId, useState } from "react";
+import dynamic from "next/dynamic";
+import { AnimatePresence, m as motion } from "framer-motion";
+import { memo, useId, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { PersonAvatar, RoleTag } from "@/components/chat/People";
 import { Dot, useNow } from "@/components/ui/bits";
@@ -11,7 +12,7 @@ import { draftToPatch, LIMITS, saveProfile, type ProfileDraft } from "@/lib/prof
 import { isOnline } from "@/lib/utils";
 import type { AppUser } from "@/types";
 import { AvatarEditor, type AvatarChange } from "./AvatarEditor";
-import { ProfileAnalytics } from "./ProfileAnalytics";
+const ProfileAnalytics = dynamic(() => import("./ProfileAnalytics").then(m => m.ProfileAnalytics), { loading: () => <div className="min-h-64" role="status">Loading activity…</div> });
 import { ProfileStats } from "./ProfileStats";
 import { SecurityCard } from "./SecurityCard";
 import { NotificationSettings } from "@/components/notify/NotificationSettings";
@@ -22,7 +23,6 @@ const EASE = [0.25, 0.1, 0.25, 1] as const;
 export function ProfileView() {
   const { uid, role, profile } = useSession();
   const toast = useToast();
-  const now = useNow();
   const [editing, setEditing] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const staff = role !== "client";
@@ -60,7 +60,6 @@ export function ProfileView() {
   };
 
   const since = profile.createdAt?.toDate().toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const on = isOnline(profile, now);
 
   return (
     <>
@@ -100,7 +99,7 @@ export function ProfileView() {
               {profile.pronouns && <span>· {profile.pronouns}</span>}
               {staff && (
                 <span className="inline-flex items-center gap-1.5">
-                  · <Dot on={on} /> {on ? "Online" : "Away"}
+                  · <ProfilePresence user={profile} />
                 </span>
               )}
               {since && <span>· Member since {since}</span>}
@@ -503,3 +502,9 @@ function ProfileSkeleton() {
   );
 }
 
+
+const ProfilePresence = memo(function ProfilePresence({ user }: { user: AppUser }) {
+  const now = useNow();
+  const on = isOnline(user, now);
+  return <><Dot on={on} /> {on ? "Online" : "Away"}</>;
+});

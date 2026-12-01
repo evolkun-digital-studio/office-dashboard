@@ -1,7 +1,8 @@
 "use client";
 
+import { VirtualList } from "@/components/ui/VirtualList";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { memo, useEffect, useMemo, useState, useTransition } from "react";
 import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import { Dot, Empty, Field, PageHeader, useNow } from "@/components/ui/bits";
 import { useToast } from "@/components/ui/Toast";
@@ -31,7 +32,6 @@ export function EmployeesView() {
   useCreateIntent("employee", () => setCreating(true));
   const [managingId, setManagingId] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const now = useNow();
 
   const employees = useMemo(
     () =>
@@ -81,15 +81,14 @@ export function EmployeesView() {
         <span className="label w-20" />
       </div>
 
-      <ul className="list">
+      <div className="list" role="list">
         {loading && <Empty>Loading…</Empty>}
         {!loading && employees.length === 0 && (
           <Empty>{showRemoved ? "No removed members." : "No team members yet. Add the first one."}</Empty>
         )}
-        {employees.map((u) => {
-          const on = isOnline(u, now);
+        <VirtualList items={employees} itemKey={u => u.id}>{(u) => {
           return (
-            <li
+            <div
               key={u.id}
               className="list-row grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-3.5 md:grid-cols-[1.4fr_1fr_1fr_auto]"
             >
@@ -107,10 +106,7 @@ export function EmployeesView() {
                 ) : u.status === "removed" ? (
                   <span className="tag">Removed</span>
                 ) : (
-                  <span className="meta flex items-center gap-2">
-                    <Dot on={on} />
-                    {on ? "Online" : u.lastSeen ? `Seen ${timeAgo(u.lastSeen, now)}` : "Never signed in"}
-                  </span>
+                  <EmployeePresence user={u} />
                 )}
               </div>
               <div className="row-span-1 flex justify-end md:w-20">
@@ -120,10 +116,10 @@ export function EmployeesView() {
                   </button>
                 )}
               </div>
-            </li>
+            </div>
           );
-        })}
-      </ul>
+        }}</VirtualList>
+      </div>
 
       <CreateEmployeeModal open={creating} onClose={() => setCreating(false)} />
       {managing && <ManageEmployeeModal user={managing} onClose={() => setManagingId(null)} />}
@@ -590,3 +586,9 @@ function ActionRow(props: {
     </li>
   );
 }
+
+const EmployeePresence = memo(function EmployeePresence({ user }: { user: AppUser }) {
+  const now = useNow();
+  const on = isOnline(user, now);
+  return <span className="meta flex items-center gap-2"><Dot on={on} />{on ? "Online" : user.lastSeen ? `Seen ${timeAgo(user.lastSeen, now)}` : "Never signed in"}</span>;
+});

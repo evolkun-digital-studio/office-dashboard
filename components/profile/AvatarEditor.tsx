@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, TINT_COUNT } from "@/components/chat/People";
 import { Modal } from "@/components/ui/Modal";
@@ -162,7 +162,7 @@ export function AvatarEditor({
                   onWheel={(e) => onZoom(Math.min(3, Math.max(1, zoom - e.deltaY * 0.002)))}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={img.src}
                     alt="Crop preview"
                     draggable={false}

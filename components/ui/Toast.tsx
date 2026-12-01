@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { createContext, useCallback, useContext, useState } from "react";
 
 type Tone = "default" | "error";

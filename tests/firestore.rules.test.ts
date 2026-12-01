@@ -753,11 +753,15 @@ describe("notificationPrefs & fcmTokens", () => {
     await assertFails(updateDoc(doc(bob(), "users/alice"), { notificationPrefs: prefs }));
   });
   test("push tokens: only your own", async () => {
-    const tok = { createdAt: serverTimestamp(), userAgent: "test" };
+    const tok = { createdAt: serverTimestamp(), lastSeenAt: serverTimestamp(), platform: "android", userAgent: "test" };
     await assertSucceeds(setDoc(doc(alice(), "users/alice/fcmTokens/tokenA"), tok));
     await assertFails(setDoc(doc(bob(), "users/alice/fcmTokens/tokenB"), tok));
     await assertFails(setDoc(doc(alice(), "users/alice/fcmTokens/tokenC"), { ...tok, extra: 1 }));
     await assertFails(getDocs(collection(bob(), "users/alice/fcmTokens")));
+    const saved = await getDoc(doc(alice(), "users/alice/fcmTokens/tokenA"));
+    await assertSucceeds(setDoc(doc(alice(), "users/alice/fcmTokens/tokenA"), { ...tok, createdAt: saved.data()!.createdAt }));
+    await assertFails(setDoc(doc(alice(), "users/alice/fcmTokens/tokenD"), { ...tok, lastSeenAt: new Date(0) }));
+    await assertFails(setDoc(doc(alice(), "users/alice/fcmTokens/tokenE"), { ...tok, platform: "unknown" }));
     await assertSucceeds(deleteDoc(doc(alice(), "users/alice/fcmTokens/tokenA")));
   });
 });
@@ -828,6 +832,23 @@ describe("attachments", () => {
     await assertSucceeds(
       updateDoc(doc(bob(), "conversations/team/messages/m13"), { ...tomb, attachments: deleteField(), hasAttachments: deleteField() }),
     );
+  });
+
+  test("image thumbnails are bounded raster previews, with no remote URL or document preview", async () => {
+    await assertSucceeds(put("thumbOk", withAtts("thumbOk", [att("chat/team/bob/thumbOk/photo.webp", { thumbnail: "data:image/webp;base64,AAAA" })])));
+    const invalid = ["https://outside.test/photo.jpg", "data:image/svg+xml;base64,AAAA", "data:image/png;base64,AAAA", "data:image/jpeg;base64," + "A".repeat(10000), 123];
+    for (const [i, thumbnail] of invalid.entries()) {
+      const id = `thumbBad${i}`;
+      await assertFails(put(id, withAtts(id, [att(`chat/team/bob/${id}/photo.webp`, { thumbnail })])));
+    }
+    await assertFails(put("thumbDoc", withAtts("thumbDoc", [att("chat/team/bob/thumbDoc/report.pdf", {
+      kind: "file", mime: "application/pdf", thumbnail: "data:image/jpeg;base64,AAAA",
+    })])));
+  });
+
+  test("multiple photo thumbnails preserve the existing supported attachment count", async () => {
+    await assertSucceeds(put("thumbPair", withAtts("thumbPair", Array.from({ length: 2 }, (_, i) =>
+      att(`chat/team/bob/thumbPair/${i}-photo.webp`, { thumbnail: "data:image/webp;base64,AAAA" })))));
   });
 });
 

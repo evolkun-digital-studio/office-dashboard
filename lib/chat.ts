@@ -17,6 +17,7 @@ import { db } from "@/lib/firebase/client";
 import { recordMessageSent } from "@/lib/activity";
 import { tsMillis } from "@/lib/utils";
 import { attachmentPreview } from "@/lib/attachments";
+import { validImageThumbnail } from "@/lib/files";
 import { pushChatMessage } from "@/lib/admin/chat-push";
 import type { AppUser, Attachment, Conversation, LastMention, PersonLite, ReplyRef, Role } from "@/types";
 
@@ -187,6 +188,10 @@ export async function sendMessage(
       if (a.width) clean.width = Math.round(a.width);
       if (a.height) clean.height = Math.round(a.height);
       if (a.blur) clean.blur = a.blur;
+      if (a.thumbnail !== undefined) {
+        if (a.kind !== "image" || !validImageThumbnail(a.thumbnail)) throw new Error("Invalid image thumbnail.");
+        clean.thumbnail = a.thumbnail;
+      }
       if (a.pages) clean.pages = a.pages;
       return clean;
     });

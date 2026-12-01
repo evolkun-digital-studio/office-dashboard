@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { ChatInfoPanel, type InfoMember } from "@/components/chat/ChatInfoPanel";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { ChatThread } from "@/components/chat/ChatThread";
 import { PersonAvatar } from "@/components/chat/People";
 import { SharedMedia } from "@/components/chat/SharedMedia";
@@ -16,7 +16,7 @@ import type { Client } from "@/types";
  */
 export function ClientPortal() {
   const { uid } = useSession();
-  const { byId } = useInbox();
+  const { byId } = useInboxData();
   const { data: client, loading } = useDoc<Client>(`clients/${uid}`);
   const [infoOpen, setInfoOpen] = useState(false);
   const conversationId = `client_${uid}`;

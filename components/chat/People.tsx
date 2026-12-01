@@ -55,7 +55,7 @@ export function Avatar({
       >
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo} alt="" className="h-full w-full object-cover" draggable={false} />
+          <img loading="lazy" decoding="async" src={photo} alt="" className="h-full w-full object-cover" draggable={false} />
         ) : (
           initials(name)
         )}

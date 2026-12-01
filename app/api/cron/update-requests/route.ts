@@ -45,10 +45,13 @@ async function run(req: NextRequest) {
     return u.get("online") === true && now - seen < ONLINE_WINDOW_MS;
   });
 
+  const eventIds = new Map<string, string>();
   for (let i = 0; i < targets.length; i += 400) {
     const batch = db.batch();
-    targets.slice(i, i + 400).forEach((u) =>
-      batch.set(db.collection("updateRequests").doc(), {
+    targets.slice(i, i + 400).forEach((u) => {
+      const ref = db.collection("updateRequests").doc();
+      eventIds.set(u.id, ref.id);
+      batch.set(ref, {
         employeeId: u.id,
         requestedBy: "auto",
         requestedAt: FieldValue.serverTimestamp(),
@@ -56,12 +59,12 @@ async function run(req: NextRequest) {
         response: "",
         answeredAt: null,
         source: "auto",
-      }),
-    );
+      });
+    });
     await batch.commit();
   }
 
-  const pushed = await sendPush(targets.map((u) => u.id), pushFor("update", "Your admin"));
+  const pushed = (await Promise.all(targets.map((u) => sendPush([u.id], { ...pushFor("update", "Your admin"), id: eventIds.get(u.id) })))).reduce((sum, n) => sum + n, 0);
   return NextResponse.json({ ok: true, created: targets.length, skipped: busy.size, pushed });
 }
 

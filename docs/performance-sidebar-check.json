@@ -1,0 +1,7 @@
+{
+  "scenario": "Actual VirtualList with 200 groups at390x844, active selection, new snapshot identity and short filter",
+  "initiallyMounted": 18,
+  "activeOffscreenRowMounted": true,
+  "snapshotPreservesManualScroll": true,
+  "shortListRows": 20
+}

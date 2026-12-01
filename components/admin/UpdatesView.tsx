@@ -1,5 +1,6 @@
 "use client";
 
+import { VirtualList } from "@/components/ui/VirtualList";
 import { useMemo, useState } from "react";
 import { Empty, PageHeader, useNow } from "@/components/ui/bits";
 import { PersonAvatar } from "@/components/chat/People";
@@ -134,11 +135,11 @@ export function UpdatesView() {
               <h2 className="label">{formatDay(d)}</h2>
               <p className="meta">{list.length} {list.length === 1 ? "update" : "updates"}</p>
             </div>
-            <ul className="list">
-              {list.map((u) => {
+            <div className="list" role="list">
+              <VirtualList items={list} itemKey={u => u.id}>{(u) => {
                 const person = people.get(u.employeeId);
                 return (
-                  <li key={u.id} className="list-row grid gap-2 py-5 md:grid-cols-[220px_1fr] md:gap-8">
+                  <div key={u.id} className="list-row grid gap-2 py-5 md:grid-cols-[220px_1fr] md:gap-8">
                     <div className="flex items-start gap-3">
                       <PersonAvatar person={person} name="?" size={30} />
                       <div className="min-w-0">
@@ -151,10 +152,10 @@ export function UpdatesView() {
                       </div>
                     </div>
                     <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed">{u.content}</p>
-                  </li>
+                  </div>
                 );
-              })}
-            </ul>
+              }}</VirtualList>
+            </div>
           </section>
         ))}
       </div>

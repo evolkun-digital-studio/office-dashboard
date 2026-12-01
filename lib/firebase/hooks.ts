@@ -11,15 +11,53 @@ import {
   where,
   type DocumentData,
   type Query,
+  type QuerySnapshot,
+  type FirestoreError,
+  type QueryConstraint,
 } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
-import { db } from "./client";
+import { clientAuth, db } from "./client";
 import type { Activity, AppUser, Call, Client, Conversation, DailyUpdate, JobRole, Message, Task, UpdateRequest } from "@/types";
 
 interface SnapshotState<T> {
   data: T[];
   loading: boolean;
   error: Error | null;
+}
+
+// Queries with the same contract share one listener and mapping source across pages.
+// Include auth identity, and discard the entire entry on the final unmount so no
+// account's cached view can survive into another session on a shared device.
+type SnapshotConsumer = { next: (snap: QuerySnapshot<DocumentData>) => void; error: (error: FirestoreError) => void };
+const sharedQueries = new Map<string, { consumers: Set<SnapshotConsumer>; latest?: QuerySnapshot<DocumentData>; unsubscribe: () => void }>();
+function subscribeQuery(q: Query<DocumentData>, key: string, consumer: SnapshotConsumer) {
+  const identity = `${clientAuth().currentUser?.uid ?? "anonymous"}:${key}`;
+  let entry = sharedQueries.get(identity);
+  if (!entry) {
+    entry = { consumers: new Set(), unsubscribe: () => {} };
+    sharedQueries.set(identity, entry);
+    const current = entry;
+    current.unsubscribe = onSnapshot(q, snap => {
+      current.latest = snap;
+      current.consumers.forEach(c => c.next(snap));
+    }, error => {
+      // Firestore terminates a listener after an error. Evict it immediately so
+      // independently scheduled retries cannot attach to a dead subscription.
+      if (sharedQueries.get(identity) === current) sharedQueries.delete(identity);
+      current.latest = undefined;
+      current.consumers.forEach(c => c.error(error));
+    });
+  }
+  entry.consumers.add(consumer);
+  if (entry.latest) consumer.next(entry.latest);
+  const current = entry;
+  return () => {
+    current.consumers.delete(consumer);
+    if (!current.consumers.size) {
+      current.unsubscribe();
+      if (sharedQueries.get(identity) === current) sharedQueries.delete(identity);
+    }
+  };
 }
 
 /**
@@ -40,9 +78,8 @@ export function useSnapshot<T>(makeQuery: () => Query<DocumentData> | null, key:
     }
     setState((s) => ({ ...s, loading: true }));
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = onSnapshot(
-      q,
-      (snap) =>
+    const unsubscribe = subscribeQuery(q, key, {
+      next: (snap) =>
         setState({
           data: snap.docs.map((d) => ({
             id: d.id, ...d.data({ serverTimestamps: "estimate" }),
@@ -51,7 +88,7 @@ export function useSnapshot<T>(makeQuery: () => Query<DocumentData> | null, key:
           loading: false,
           error: null,
         }),
-      (error) => {
+      error: (error) => {
         // "failed-precondition" = the query's index is missing or still building. While it
         // builds, wait quietly and try again (up to ~30 min) instead of failing for good.
         const building = error.code === "failed-precondition" && /currently building/i.test(error.message);
@@ -64,7 +101,7 @@ export function useSnapshot<T>(makeQuery: () => Query<DocumentData> | null, key:
         console.error(`[firestore] query "${key}" failed:`, error);
         setState({ data: [], loading: false, error });
       },
-    );
+    });
     return () => {
       clearTimeout(retry);
       unsubscribe();
@@ -100,10 +137,24 @@ export function useMyWaitingCalls(uid: string | null) {
   );
 }
 
-export function useAllTasks(enabled = true) {
+export interface TaskFilters { assignedTo?: string; status?: string; projectId?: string; from?: string; to?: string }
+export function useAllTasks(enabled = true, filters: TaskFilters = {}, max?: number) {
+  const { assignedTo, status, projectId, from, to } = filters;
   return useSnapshot<Task>(
-    () => (enabled ? query(collection(db(), "tasks"), orderBy("createdAt", "desc")) : null),
-    `tasks:${enabled}`,
+    () => {
+      if (!enabled) return null;
+      const constraints: QueryConstraint[] = [];
+      if (assignedTo) constraints.push(where("assignedTo", "==", assignedTo));
+      if (status) constraints.push(where("status", "==", status));
+      if (projectId) constraints.push(where("projectId", "==", projectId));
+      if (from) constraints.push(where("dueDate", ">=", from));
+      if (to) constraints.push(where("dueDate", "<=", to));
+      if (from || to) constraints.push(orderBy("dueDate"));
+      constraints.push(orderBy("createdAt", "desc"));
+      if (max) constraints.push(limit(max));
+      return query(collection(db(), "tasks"), ...constraints);
+    },
+    `tasks:${enabled}:${assignedTo ?? ""}:${status ?? ""}:${projectId ?? ""}:${from ?? ""}:${to ?? ""}:${max ?? "all"}`,
   );
 }
 
@@ -112,6 +163,14 @@ export function useMyTasks(uid: string) {
     () => query(collection(db(), "tasks"), where("assignedTo", "==", uid)),
     `myTasks:${uid}`,
   );
+}
+
+/** Activity needs recent assignments/completions, not the complete task archive. */
+export function useRecentTasks(enabled: boolean, field: "createdAt" | "completedAt", since: Date, assignedTo?: string) {
+  return useSnapshot<Task>(() => enabled ? query(collection(db(), "tasks"),
+    ...(assignedTo ? [where("assignedTo", "==", assignedTo)] : []),
+    where(field, ">=", Timestamp.fromDate(since)), orderBy(field, "desc")) : null,
+    `recentTasks:${enabled}:${field}:${since.getTime()}:${assignedTo ?? "all"}`);
 }
 
 /** Admin: daily updates on or after `since` (YYYY-MM-DD), newest first. */

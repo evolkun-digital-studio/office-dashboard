@@ -9,6 +9,12 @@ export { startFileUpload as startUpload };
 export type { FileUpload } from "@/lib/files-client";
 export const IMAGE_MAX_EDGE = 1600;
 
+/** Inline previews need no extra storage object or cleanup, and never sign the full image. */
+export function imagePreviewSource(a: { path?: string; local?: string; thumbnail?: string }) {
+  const local = a.local ?? a.thumbnail;
+  return { path: local ? undefined : a.path, local };
+}
+
 export const DOC_ACCEPT = Object.keys(DOC_TYPES).map((e) => `.${e}`).join(",");
 export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 
@@ -85,6 +91,29 @@ export interface PreparedImage {
   width: number;
   height: number;
   blur: string;
+  thumbnail: string;
+}
+
+/** Bound each preview to 10KB of document text (at most 100KB for ten images). */
+function thumbnailOf(source: CanvasImageSource, w: number, h: number) {
+  for (const edge of [240, 160, 96, 64, 32, 16]) {
+    const scale = Math.min(1, edge / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Couldn’t prepare this photo’s preview.");
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    let preview = canvas.toDataURL("image/webp", 0.62);
+    if (!preview.startsWith("data:image/webp;base64,")) {
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      preview = canvas.toDataURL("image/jpeg", 0.62);
+    }
+    if (preview.length <= 10000 && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(preview)) return preview;
+  }
+  throw new Error("Couldn’t compress this photo’s preview. Try another photo.");
 }
 
 /**
@@ -95,6 +124,7 @@ export interface PreparedImage {
 export async function prepareImage(file: File): Promise<PreparedImage> {
   const { source, w, h, close } = await decode(file);
   try {
+    const thumbnail = thumbnailOf(source, w, h);
     const blur = (() => {
       const s = 24 / Math.max(w, h);
       const c = document.createElement("canvas");
@@ -105,7 +135,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
       return c.toDataURL("image/jpeg", 0.5);
     })();
 
-    if (file.type === "image/gif") return { blob: file, mime: "image/gif", width: w, height: h, blur };
+    if (file.type === "image/gif") return { blob: file, mime: "image/gif", width: w, height: h, blur, thumbnail };
 
     const scale = Math.min(1, IMAGE_MAX_EDGE / Math.max(w, h));
     const cw = Math.round(w * scale);
@@ -127,7 +157,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
       mime = "image/jpeg";
     }
     if (!blob) throw new Error("Couldn’t process this photo.");
-    return { blob, mime, width: cw, height: ch, blur };
+    return { blob, mime, width: cw, height: ch, blur, thumbnail };
   } finally {
     close();
   }

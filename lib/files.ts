@@ -71,3 +71,7 @@ export function parseFilePath(path: unknown) {
   if (parts[0] === "calendar") return { path, projectId: undefined, calendarId: parts[1], conversationId: "", uid: parts[2], messageId: parts[3], fileName: parts[4] };
   return { path, projectId: undefined, conversationId: parts[1], uid: parts[2], messageId: parts[3], fileName: parts[4] };
 }
+/** Mirrors the attachment rule: bounded inline photo previews, never arbitrary URLs or SVG. */
+export function validImageThumbnail(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 10000 && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(value);
+}

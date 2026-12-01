@@ -1,7 +1,7 @@
 "use client";
 
 import { addDoc, collection, doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, m as motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
@@ -115,14 +115,14 @@ export function CabinBoard() {
 
   const call = (u: AppUser) =>
     withBusy(u.id, async () => {
-      await addDoc(collection(db(), "calls"), {
+      const call = await addDoc(collection(db(), "calls"), {
         employeeId: u.id,
         calledBy: uid,
         calledAt: serverTimestamp(),
         status: "waiting",
         acknowledgedAt: null,
       });
-      void pushToEmployees([u.id], "cabin");
+      void pushToEmployees([u.id], "cabin", { [u.id]: call.id });
     });
 
   const cancelCall = (u: AppUser, c: Call) => withBusy(u.id, () => updateDoc(doc(db(), "calls", c.id), { status: "cancelled" }));
@@ -141,8 +141,8 @@ export function CabinBoard() {
 
   const ask = (u: AppUser) =>
     withBusy(u.id, async () => {
-      await addDoc(collection(db(), "updateRequests"), newRequest(u.id));
-      void pushToEmployees([u.id], "update");
+      const request = await addDoc(collection(db(), "updateRequests"), newRequest(u.id));
+      void pushToEmployees([u.id], "update", { [u.id]: request.id });
     });
 
   const cancelRequest = (u: AppUser, r: UpdateRequest) =>
@@ -157,9 +157,14 @@ export function CabinBoard() {
     if (!askable.length) return;
     try {
       const batch = writeBatch(db());
-      askable.forEach((u) => batch.set(doc(collection(db(), "updateRequests")), newRequest(u.id)));
+      const eventIds: Record<string, string> = {};
+      askable.forEach((u) => {
+        const ref = doc(collection(db(), "updateRequests"));
+        eventIds[u.id] = ref.id;
+        batch.set(ref, newRequest(u.id));
+      });
       await batch.commit();
-      void pushToEmployees(askable.map((u) => u.id), "update");
+      void pushToEmployees(askable.map((u) => u.id), "update", eventIds);
       toast(`Asked ${askable.length} ${askable.length === 1 ? "person" : "people"} for an update`);
     } catch (err) {
       console.error(err);

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { DocCard, Lightbox, useAttachmentUrl, type ViewAttachment } from "@/components/chat/Attachments";
 import { useSharedMedia } from "@/lib/firebase/hooks";
+import { imagePreviewSource } from "@/lib/attachments";
 import type { Conversation } from "@/types";
 
 /** "Shared media & documents" in the info panel. */
@@ -77,11 +78,12 @@ export function SharedMedia({ conversationId, conversation }: { conversationId: 
 }
 
 function Thumb({ a, onClick }: { a: ViewAttachment; onClick: () => void }) {
-  const { url } = useAttachmentUrl(a.path);
+  const preview = imagePreviewSource(a);
+  const { url } = useAttachmentUrl(preview.path, preview.local);
   return (
     <button onClick={onClick} className="relative aspect-square cursor-zoom-in overflow-hidden rounded-md bg-hover" aria-label={`Open ${a.name}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url ?? a.blur ?? ""} alt="" className={`h-full w-full object-cover ${url ? "" : "blur-sm"}`} />
+      <img loading="lazy" decoding="async" src={url ?? a.blur ?? ""} alt="" className={`h-full w-full object-cover ${url ? "" : "blur-sm"}`} />
     </button>
   );
 }

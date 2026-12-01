@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DetailSheet } from "@/components/home/Detail";
@@ -32,9 +33,12 @@ import {
 } from "@/lib/calendar";
 import { useCalendarItems, type TeamView } from "@/lib/firebase/calendar-hooks";
 import { localDate } from "@/lib/utils";
-import { ItemDrawer, type DrawerTarget } from "./ItemDrawer";
+import type { DrawerTarget } from "./ItemDrawer";
+const ItemDrawer = dynamic(() => import("./ItemDrawer").then(m => m.ItemDrawer), { ssr: false });
 import { Chip, MonthView, occsOn, WeekView, type MovePatch, type Occ } from "./MonthWeek";
-import { AgendaView, BoardView, TimelineView } from "./OtherViews";
+const AgendaView = dynamic(() => import("./OtherViews").then(m => m.AgendaView));
+const BoardView = dynamic(() => import("./OtherViews").then(m => m.BoardView));
+const TimelineView = dynamic(() => import("./OtherViews").then(m => m.TimelineView));
 import { QuickCreate, type QuickTarget } from "./QuickCreate";
 import { dayLabel, downloadText, holidayMap, monthTitle, useCalendarEnv, useMedia, useScopeAsk, type ColorBy } from "./shared";
 

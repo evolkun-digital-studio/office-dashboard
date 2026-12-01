@@ -1,7 +1,7 @@
 "use client";
 
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { useNow } from "@/components/ui/bits";

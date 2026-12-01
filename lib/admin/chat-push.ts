@@ -69,7 +69,7 @@ export async function pushChatMessage(conversationId: string, messageId: string)
         const url = role === "client" ? `/client/chat?${query}` : `${role === "admin" ? "/admin" : "/dashboard"}/chat?c=${encodeURIComponent(conversationId)}&${query}`;
         sent += await sendPush(ids, {
           kind, title: kind === "mention" ? `${sender} mentioned you` : sender,
-          body, url, conversationId, tag: `chat:${conversationId}`,
+          body, url, conversationId, id: messageId, tag: `chat:${conversationId}`,
         });
       }
     }

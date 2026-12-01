@@ -1,0 +1,16 @@
+{
+  "scenario": "200 variable-height actual VirtualMessage components; 390x844 Chrome; scroll to offscreen message 120",
+  "before": {
+    "anchors": 200,
+    "mounted": 17,
+    "height": 14800,
+    "latestMounted": true
+  },
+  "after": {
+    "anchors": 200,
+    "mounted": 28,
+    "height": 14800,
+    "deepLinkMounted": true,
+    "marker": true
+  }
+}

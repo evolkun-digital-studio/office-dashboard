@@ -29,7 +29,11 @@ function worker() {
     clients: { claim: async () => {}, matchAll: async () => [], openWindow: async url => { opened.push(url); } },
     registration: { showNotification: async (title, options) => { notifications.push({ title, ...options }); } },
   };
-  vm.runInNewContext(fs.readFileSync("public/sw.js", "utf8"), { self, caches, fetch: (...args) => fetcher(...args), URL, Response, Set });
+  vm.runInNewContext(fs.readFileSync("public/sw.js", "utf8"), { self, caches, fetch: (...args) => fetcher(...args), URL, Response, Set, importScripts() {}, firebase: {
+    initializeApp() {}, messaging: () => ({ onBackgroundMessage: callback => {
+      handlers.push = event => event.waitUntil(callback(event.data?.json() || {}));
+    } }),
+  } });
   async function dispatch(name, properties = {}) {
     const waits = [];
     let response;
@@ -53,7 +57,7 @@ test("shell install precaches only public offline document, static dependencies 
   assert.ok(fetched.some(([url]) => url === "/icons/icon-maskable-512.png"));
   assert.ok(!fetched.some(([url]) => url === "/dashboard"));
   assert.ok(fetched.every(([, options]) => options.credentials === "omit"));
-  assert.ok(await w.caches.match("/offline", { cacheName: "office-pwa-shell-v1" }));
+  assert.ok(await w.caches.match("/offline", { cacheName: "office-pwa-shell-v2" }));
 });
 
 test("hashed static assets and icons use cache-first", async () => {
@@ -68,7 +72,7 @@ test("hashed static assets and icons use cache-first", async () => {
 
 test("pages use network first; protected HTML and redirects never enter caches", async () => {
   const w = worker();
-  const shell = await w.caches.open("office-pwa-shell-v1");
+  const shell = await w.caches.open("office-pwa-shell-v2");
   await shell.put("/offline", new Response("Offline shell"));
   w.setFetch(async () => new Response("Private account A"));
   const page = request("/dashboard", { mode: "navigate" });
@@ -89,9 +93,9 @@ test("API GETs, server actions, RSC and Firestore/Supabase traffic bypass the wo
 
 test("activation deletes obsolete Office caches and preserves other apps", async () => {
   const w = worker();
-  for (const cache of ["office-pwa-old", "office-pwa-static-v1", "office-pwa-shell-v1", "other-app"]) await w.caches.open(cache);
+  for (const cache of ["office-pwa-old", "office-pwa-static-v2", "office-pwa-shell-v2", "other-app"]) await w.caches.open(cache);
   await w.dispatch("activate");
-  assert.deepEqual(await w.caches.keys(), ["office-pwa-static-v1", "office-pwa-shell-v1", "other-app"]);
+  assert.deepEqual(await w.caches.keys(), ["office-pwa-static-v2", "office-pwa-shell-v2", "other-app"]);
 });
 
 test("FCM data-only push displays with chat deep link and sanitizes external URLs", async () => {
@@ -122,4 +126,19 @@ test("notification click awaits navigation before focus and falls back after a c
   await w.dispatch("notificationclick", { notification: { close() {}, data: { url: "/dashboard/chat?c=team" } } });
   assert.deepEqual(steps, ["https://office.test/dashboard/chat?c=team", "focus"]);
   assert.equal(w.opened.length, 0);
+});
+
+
+test("urgent notifications vibrate and use a transparent 72px badge", async () => {
+  const w = worker();
+  await w.dispatch("push", { data: { json: () => ({ data: {kind:"cabin",tag:"call:1",url:"/dashboard"} }) } });
+  assert.equal(w.notifications[0].badge, "/icons/badge-72.png");
+  assert.deepEqual(Array.from(w.notifications[0].vibrate), [200,100,200]);
+});
+
+
+test("Firebase-wrapped notification clicks retain event deep links", async () => {
+  const w = worker();
+  await w.dispatch("notificationclick", { notification: { close() {}, data: { FCM_MSG: { data: { url: "/dashboard/chat?c=team&m=wrapped" } } } } });
+  assert.deepEqual(w.opened, ["https://office.test/dashboard/chat?c=team&m=wrapped"]);
 });

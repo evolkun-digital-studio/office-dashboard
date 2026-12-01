@@ -1,9 +1,10 @@
 "use client";
 import { useRef, useState } from "react";
-import { AttachmentPreview } from "@/components/chat/AttachmentPreview";
+import dynamic from "next/dynamic";
+const AttachmentPreview = dynamic(() => import("@/components/chat/AttachmentPreview").then(m => m.AttachmentPreview), { ssr: false });
 import { DocCard, ImageGrid, Lightbox, ProgressRing, type ViewAttachment } from "@/components/chat/Attachments";
 import { SharedMedia } from "@/components/chat/SharedMedia";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { useToast } from "@/components/ui/Toast";
 import { prepareImage, stageFiles, startUpload, DOC_TYPES, ext, IMAGE_ACCEPT, DOC_ACCEPT, type Staged, type FileUpload } from "@/lib/attachments";
 import { useProjectFiles } from "@/lib/firebase/project-hooks";
@@ -11,7 +12,7 @@ import { attachProjectFiles } from "@/lib/admin/project-files";
 import type { Attachment } from "@/types";
 
 export function ProjectFiles({ id, conversationId, editable }: { id: string; conversationId: string; editable: boolean }) {
-  const { data } = useProjectFiles(id), { byId } = useInbox(), toast = useToast();
+  const { data } = useProjectFiles(id), { byId } = useInboxData(), toast = useToast();
   const [staged, setStaged] = useState<Staged[]>([]), [errors, setErrors] = useState<string[]>([]), [busy, setBusy] = useState(false), [progress, setProgress] = useState(0), [viewer, setViewer] = useState<number | null>(null);
   const tasks = useRef<FileUpload[]>([]), cancelled = useRef(false);
   const images: ViewAttachment[] = data.filter((a) => a.kind === "image").map((a) => ({ ...a, key: a.id }));

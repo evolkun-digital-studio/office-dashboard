@@ -1,7 +1,7 @@
 import "server-only";
 import { adminDb, adminMessaging } from "@/lib/firebase/admin";
 
-export type PushKind = "cabin" | "update" | "calendar" | "message" | "mention";
+export type PushKind = "cabin" | "update" | "calendar" | "message" | "mention" | "task" | "test";
 
 export interface PushMessage {
   kind: PushKind;
@@ -11,6 +11,7 @@ export interface PushMessage {
   url: string;
   tag?: string;
   conversationId?: string;
+  id?: string;
 }
 
 export function pushFor(kind: "cabin" | "update", from: string): PushMessage {
@@ -42,29 +43,39 @@ export async function sendPush(uids: string[], msg: PushMessage): Promise<number
       if ((msg.kind === "cabin" || msg.kind === "update") && role !== "employee") return false;
       const prefs = user.get("notificationPrefs") ?? {};
       const key = msg.kind === "message" ? "messages" : msg.kind === "mention" ? "mentions" : msg.kind;
-      if (prefs[key] === false) return false;
+      if (msg.kind !== "test" && prefs[key === "task" ? "tasks" : key] === false) return false;
+      if (msg.kind === "message" && prefs[msg.conversationId?.startsWith("dm_") ? "directMessages" : "groupMessages"] === false) return false;
       return !(msg.kind === "message" && msg.conversationId && Array.isArray(prefs.muted) && prefs.muted.includes(msg.conversationId));
     });
     const snaps = await Promise.all(eligible.map((user) => user.ref.collection("fcmTokens").get()));
     const refs = snaps.flatMap((s) => s.docs);
     if (!refs.length) return 0;
     let sent = 0;
+    const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL
+      || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined)
+      || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
+    const link = configuredOrigin ? new URL(msg.url, configuredOrigin).href : undefined;
     for (let i = 0; i < refs.length; i += 500) {
       const chunk = refs.slice(i, i + 500);
       const res = await adminMessaging().sendEachForMulticast({
         tokens: chunk.map((d) => d.id),
-        // Data-only avoids duplicate notifications: the shared /sw.js owns display and clicks.
-        data: { kind: msg.kind, title: msg.title, body: msg.body, url: msg.url, tag: msg.tag ?? msg.kind },
+        // /sw.js is the only display owner; it reads both notification and data payloads.
+        data: { type: msg.kind, kind: msg.kind, title: msg.title, body: msg.body, url: msg.url, id: msg.id ?? "", tag: msg.tag ?? msg.kind },
         webpush: {
-          headers: { Urgency: "high", TTL: "900" },
+          headers: { Urgency: "high", TTL: msg.kind === "cabin" || msg.kind === "update" ? "600" : "3600" },
+          notification: {
+            title: msg.title, body: msg.body, icon: "/icons/icon-192.png", badge: "/icons/badge-72.png",
+            tag: msg.tag ?? msg.kind, renotify: true, requireInteraction: msg.kind === "cabin" || msg.kind === "update",
+            vibrate: [200, 100, 200], data: { type: msg.kind, url: msg.url, id: msg.id ?? "" },
+          },
+          ...(link ? { fcmOptions: { link } } : {}),
         },
       });
       sent += res.successCount;
       await Promise.all(
         res.responses.map((r, j) => {
           const code = r.error?.code ?? "";
-          // invalid-argument can describe a bad payload; it does not prove a token is dead.
-          if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+          if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token" || code === "messaging/invalid-argument") {
             return chunk[j].ref.delete().catch(() => {});
           }
         }),

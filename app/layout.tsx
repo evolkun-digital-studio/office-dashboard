@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter/wght.css";
 import { ToastProvider } from "@/components/ui/Toast";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
+import { MotionProvider } from "@/components/ui/MotionProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -37,10 +38,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://firestore.googleapis.com" />
+        {process.env.NEXT_PUBLIC_SUPABASE_URL && <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="anonymous" />}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <ToastProvider><PwaProvider>{children}</PwaProvider></ToastProvider>
+        <MotionProvider><ToastProvider><PwaProvider>{children}</PwaProvider></ToastProvider></MotionProvider>
       </body>
     </html>
   );

@@ -1,0 +1,10 @@
+{
+  "scenario": "Actual NotificationEnrollment at 390x844, isolated session/push API fixture",
+  "firstLoginFullScreen": true,
+  "skipPersistsToday": true,
+  "reminderReturnsNextDay": true,
+  "errorKeepsDialogOpen": true,
+  "retryEnablesAndConfirms": true,
+  "iosHomeScreenInstructions": true,
+  "limitation": "Permission registration and FCM are fixture calls here; actual client lifecycle covered by push-client tests. No live delivery or authenticated app session claimed."
+}

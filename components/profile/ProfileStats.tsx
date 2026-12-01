@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { updateStreak } from "@/lib/analytics";
 import {
   useAllTasks,
@@ -90,7 +90,7 @@ function AdminStats() {
 
 function ClientStats() {
   const { uid } = useSession();
-  const { byId } = useInbox();
+  const { byId } = useInboxData();
   const client = useDoc<Client>(`clients/${uid}`);
   const room = byId.get(`client_${uid}`);
   const team = Object.values(room?.memberInfo ?? {}).filter((m) => m.role === "employee").length;

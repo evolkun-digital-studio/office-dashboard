@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { DocIcon } from "@/components/chat/Attachments";
 import { DOC_ACCEPT, formatBytes, IMAGE_ACCEPT, MAX_FILES, type Staged } from "@/lib/attachments";
@@ -72,7 +72,7 @@ export function AttachmentPreview({
             {current &&
               (current.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={current.preview} alt={current.file.name} className="max-h-full max-w-full rounded-lg object-contain" />
+                <img loading="lazy" decoding="async" src={current.preview} alt={current.file.name} className="max-h-full max-w-full rounded-lg object-contain" />
               ) : (
                 <div className="flex flex-col items-center gap-3 text-center">
                   <DocIcon name={current.file.name} className="h-20 w-16" />
@@ -105,7 +105,7 @@ export function AttachmentPreview({
                 >
                   {s.kind === "image" ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.preview} alt="" className="h-full w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={s.preview} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <DocIcon name={s.file.name} className="h-9 w-7" />
                   )}

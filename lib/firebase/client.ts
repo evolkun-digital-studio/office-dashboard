@@ -2,7 +2,7 @@
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -13,6 +13,7 @@ const firebaseConfig = {
 };
 
 let app: FirebaseApp | undefined;
+let firestore: Firestore | undefined;
 
 function firebaseApp(): FirebaseApp {
   if (!app) app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -24,7 +25,17 @@ export function clientAuth(): Auth {
 }
 
 export function db(): Firestore {
-  return getFirestore(firebaseApp());
+  if (!firestore) {
+    // The SDK falls back to memory if IndexedDB exists but cannot be opened
+    // (private browsing/quota). Avoid persistence entirely during server rendering.
+    const persistent = typeof window !== "undefined" && typeof indexedDB !== "undefined";
+    firestore = initializeFirestore(firebaseApp(), {
+      localCache: persistent
+        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        : memoryLocalCache(),
+    });
+  }
+  return firestore;
 }
 
 /** For the messaging service worker and FCM. */

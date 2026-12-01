@@ -32,6 +32,8 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     let cancelled = false;
+    let interacted = false;
+    let offerPending = false;
     void registerOfficeWorker().then((reg) => {
       if (!cancelled) reg.active?.postMessage({ type: "REFRESH_OFFLINE" });
     }).catch((err) => console.error("Office offline support could not start", err));
@@ -40,7 +42,16 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     setIos(isIos);
     const offerBanner = () => {
+      offerPending = true;
+      // Keep automatic installation UI out of the first paint. Availability is
+      // still tracked immediately for the account menu and explicit installs.
+      if (!interacted) return;
       try { setBanner(localStorage.getItem(BANNER_KEY) !== "1"); } catch { setBanner(true); }
+    };
+    const firstInteraction = () => {
+      if (interacted) return;
+      interacted = true;
+      if (offerPending && !isStandalone()) offerBanner();
     };
     if (isIos && !isStandalone()) { setAvailable(true); offerBanner(); }
     const beforeInstall = (event: Event) => {
@@ -51,6 +62,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       offerBanner();
     };
     const installed = () => {
+      offerPending = false;
       prompt.current = null;
       setAvailable(false);
       setBanner(false);
@@ -59,11 +71,15 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     const changed = () => { if (isStandalone()) installed(); };
     window.addEventListener("beforeinstallprompt", beforeInstall);
     window.addEventListener("appinstalled", installed);
+    window.addEventListener("pointerdown", firstInteraction, { once: true, passive: true });
+    window.addEventListener("keydown", firstInteraction, { once: true });
     media.addEventListener("change", changed);
     return () => {
       cancelled = true;
       window.removeEventListener("beforeinstallprompt", beforeInstall);
       window.removeEventListener("appinstalled", installed);
+      window.removeEventListener("pointerdown", firstInteraction);
+      window.removeEventListener("keydown", firstInteraction);
       media.removeEventListener("change", changed);
     };
   }, []);
@@ -103,7 +119,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         <aside aria-label="Install Office" className={`pwa-install-banner rounded-xl border border-line bg-surface p-4 text-fg shadow-soft-lg ${help ? "" : "md:hidden"}`}>
           <div className="flex items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-192.png" width="40" height="40" alt="" className="shrink-0 rounded-lg" />
+            <img loading="lazy" decoding="async" src="/icons/icon-192.png" width="40" height="40" alt="" className="shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Office, one tap away</p>
               <p className="mt-1 text-xs leading-5 text-muted">

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useActivity } from "@/components/activity/ActivityProvider";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { PersonAvatar } from "@/components/chat/People";
 import { useNow } from "@/components/ui/bits";
 import { IconBell, IconBriefcase, IconChat } from "@/components/ui/icons";
@@ -21,7 +21,7 @@ const NO_PEOPLE = new Map<string, AppUser>();
 
 export function ClientHome() {
   const { uid, profile } = useSession();
-  const { byId } = useInbox();
+  const { byId } = useInboxData();
   const { unreadCount: activity } = useActivity();
   const now = useNow(30_000);
   const cid = `client_${uid}`;

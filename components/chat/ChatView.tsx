@@ -1,11 +1,12 @@
 "use client";
 
+import { VirtualList } from "@/components/ui/VirtualList";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { ChatInfoPanel, PresenceLine, type InfoMember } from "@/components/chat/ChatInfoPanel";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInbox, useInboxData } from "@/components/chat/InboxProvider";
 import { ChatThread } from "@/components/chat/ChatThread";
 import { MessageTicks } from "@/components/chat/MessageTicks";
 import { messageReceipt } from "@/lib/chat-status";
@@ -42,7 +43,7 @@ export function ChatView() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "mentions">("all");
   const search = useRef<HTMLInputElement>(null);
-  const now = useNow();
+  const now = Date.now();
 
   const people = useMemo(() => new Map(staff.map((p) => [p.id, p])), [staff]);
   /** Name/avatar directory for threads (staff; client rooms add their memberInfo). */
@@ -192,8 +193,8 @@ export function ChatView() {
           conversation={byId.get(selected)}
           newDirectWith={partner}
           title={partner.name}
-          subtitle={`${partner.role === "admin" ? "Administrator" : partner.jobRole} · ${on ? "Online" : seen ? `Seen ${seen}` : "Offline"}`}
-          headerAvatar={<PersonAvatar person={partner} size={36} online={on} />}
+          subtitle={<ChatPresence person={partner} prefix />}
+          headerAvatar={<OnlineAvatar person={partner} size={36} />}
           onHeaderClick={toggleInfo}
           infoOpen={infoOpen}
           onBack={() => open(null)}
@@ -217,7 +218,7 @@ export function ChatView() {
                 {partner.role === "admin" ? "Administrator" : partner.jobRole}
                 {partner.pronouns ? ` · ${partner.pronouns}` : ""}
               </span>
-              <PresenceLine online={on} seen={seen} />
+              <ChatPresence person={partner} />
             </span>
           }
           about={<PersonAbout person={partner} />}
@@ -337,7 +338,7 @@ export function ChatView() {
             {filter === "mentions" && (
               <Section label="Mentions">
                 {mentionRooms.length === 0 && <p className="meta px-4 py-3">No one has mentioned you yet.</p>}
-                {mentionRooms.map((c) => (
+                <VirtualList items={mentionRooms} itemKey={c => c.id} activeKey={selected}>{c => (
                   <Row
                     key={c.id}
                     id={c.id}
@@ -351,10 +352,10 @@ export function ChatView() {
                       )
                     }
                     title={c.id === TEAM_ID ? "Team" : c.id.startsWith("group_") ? c.name || "Group" : roomTitle(c)}
-                    now={now}
+
                     {...rowProps(c)}
                   />
-                ))}
+                )}</VirtualList>
               </Section>
             )}
             {filter === "all" && !q && (
@@ -365,7 +366,7 @@ export function ChatView() {
                   onClick={() => open(TEAM_ID)}
                   avatar={<RoomBadge />}
                   title="Team"
-                  now={now}
+
                   {...(team ? rowProps(team) : { preview: "", unread: false })}
                   preview={team && team.lastMessage && !isClearedForMe(team, uid) ? previewOf(team, people, uid) : "Everyone in the office"}
                 />
@@ -374,12 +375,12 @@ export function ChatView() {
 
             {filter === "all" && <Section label="Groups">
               <div className="flex items-center justify-between gap-2 px-4 py-2"><button className="text-xs text-brand-strong" onClick={() => setNewGroup(true)}>+ New group</button><button className="text-xs text-muted" onClick={() => setShowArchivedGroups(!showArchivedGroups)}>{showArchivedGroups ? "Hide archived" : "Show archived"}</button></div>
-              {groups.map((c) => <Row key={c.id} id={c.id} active={selected === c.id} onClick={() => open(c.id)} avatar={<GroupAvatar room={c} />} title={`${c.name || "Group"}${c.archived ? " · Archived" : ""}`} now={now} {...rowProps(c)} />)}
+              <VirtualList items={groups} itemKey={c => c.id} activeKey={selected}>{c => <Row key={c.id} id={c.id} active={selected === c.id} onClick={() => open(c.id)} avatar={<GroupAvatar room={c} />} title={`${c.name || "Group"}${c.archived ? " · Archived" : ""}`} {...rowProps(c)} />}</VirtualList>
             </Section>}
 
             {filter === "all" && clientRooms.length > 0 && (
               <Section label="Clients">
-                {clientRooms.map((c) => (
+                <VirtualList items={clientRooms} itemKey={c => c.id} activeKey={selected}>{c => (
                   <Row
                     key={c.id}
                     id={c.id}
@@ -387,17 +388,17 @@ export function ChatView() {
                     onClick={() => open(c.id)}
                     avatar={<PersonAvatar person={c.memberInfo?.[c.clientId ?? ""]} name={clientName(c)} role="client" size={36} />}
                     title={roomTitle(c)}
-                    now={now}
+
                     {...rowProps(c)}
                   />
-                ))}
+                )}</VirtualList>
               </Section>
             )}
 
             {filter === "all" && (
               <Section label="People">
                 {directory.length === 0 && <p className="meta px-4 py-3">No one found.</p>}
-                {directory.map(({ person, convo }) => {
+                <VirtualList items={directory} itemKey={d => dmId(uid, d.person.id)} activeKey={selected}>{({ person, convo }) => {
                   const id = dmId(uid, person.id);
                   return (
                     <Row
@@ -414,7 +415,7 @@ export function ChatView() {
                             setProfileId(person.id);
                           }}
                         >
-                          <PersonAvatar person={person} size={36} online={isOnline(person, now)} />
+                          <OnlineAvatar person={person} size={36} />
                         </span>
                       }
                       title={person.name}
@@ -428,10 +429,10 @@ export function ChatView() {
                       time={convo?.lastMessageAt}
                       unread={!!convo && selected !== convo.id && isUnread(convo, uid)}
                       muted={isMuted(id)}
-                      now={now}
+
                     />
                   );
-                })}
+                }}</VirtualList>
               </Section>
             )}
           </div>
@@ -523,10 +524,9 @@ function Row(props: {
   unread: boolean;
   mention?: boolean;
   muted?: boolean;
-  now: number;
 }) {
   const { uid } = useSession();
-  const { byId, receiptPeople } = useInbox();
+  const { byId, receiptPeople } = useInboxData();
   const c = byId.get(props.id);
   const status = useMemo(() => c?.lastSenderId === uid && !isClearedForMe(c, uid) && c.lastMessage && c.lastMessage !== "This message was deleted" && props.preview
     ? messageReceipt(c, { senderId: uid, createdAt: c.lastMessageAt ?? null, pending: c.lastMessagePending }, receiptPeople).status : undefined,
@@ -546,7 +546,7 @@ function Row(props: {
           <span className={`truncate text-[14px] ${props.active ? "text-accent" : ""} ${props.unread ? "font-medium" : ""}`}>
             {props.title}
           </span>
-          {props.time && <span className="shrink-0 text-[11.5px] text-faint">{shortTime(props.time, props.now)}</span>}
+          {props.time && <span className="shrink-0 text-[11.5px] text-faint"><ChatTime time={props.time} /></span>}
         </span>
         <span className="flex items-center gap-2">
           <span className={`flex min-w-0 items-center gap-1 truncate text-[12.5px] ${props.unread ? "text-fg" : "text-muted"}`}>{status && <MessageTicks state={status} />}<span className="truncate">{props.preview}</span></span>
@@ -602,3 +602,18 @@ function shortTime(ts: NonNullable<Conversation["lastMessageAt"]>, now: number) 
   }
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
+
+const ChatTime = memo(function ChatTime({ time }: { time: NonNullable<Conversation["lastMessageAt"]> }) {
+  const now = useNow();
+  return <>{shortTime(time, now)}</>;
+});
+const OnlineAvatar = memo(function OnlineAvatar({ person, size }: { person: AppUser; size: number }) {
+  const now = useNow();
+  return <PersonAvatar person={person} size={size} online={isOnline(person, now)} />;
+});
+const ChatPresence = memo(function ChatPresence({ person, prefix }: { person: AppUser; prefix?: boolean }) {
+  const now = useNow();
+  const online = isOnline(person, now);
+  const seen = person.lastSeen ? timeAgo(person.lastSeen, now) : null;
+  return <>{prefix ? (person.role === "admin" ? "Administrator" : person.jobRole) + " · " : ""}{online ? "Online" : seen ? "Seen " + seen : "Offline"}</>;
+});

@@ -1,12 +1,12 @@
 "use client";
 
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
-import { useInbox } from "@/components/chat/InboxProvider";
+import { useInboxData } from "@/components/chat/InboxProvider";
 import { ChatThread } from "@/components/chat/ChatThread";
 import { PersonAvatar, type AvatarSource } from "@/components/chat/People";
 import { setTaskStatus, StatusSwitch } from "@/components/employee/EmployeeDashboard";
@@ -58,7 +58,7 @@ export function ItemDetail({
   onEditTask?: (t: Task) => void;
 }) {
   const { uid, role } = useSession();
-  const { byId } = useInbox();
+  const { byId } = useInboxData();
   const router = useRouter();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
@@ -516,7 +516,7 @@ function InlineChat({
   title: string;
   conversationExists: boolean;
 }) {
-  const { byId } = useInbox();
+  const { byId } = useInboxData();
   const directory = useMemo(
     () =>
       new Map<string, PersonLite>(

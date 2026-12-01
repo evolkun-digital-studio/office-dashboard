@@ -1,0 +1,38 @@
+[
+  {
+    "path": "/login",
+    "status": 200,
+    "finalUrl": "https://office-dashboard-blond.vercel.app/login",
+    "contentType": "text/html; charset=utf-8",
+    "cacheControl": "public, max-age=0, must-revalidate",
+    "workerAllowed": null
+  },
+  {
+    "path": "/sw.js",
+    "status": 200,
+    "finalUrl": "https://office-dashboard-blond.vercel.app/sw.js",
+    "contentType": "application/javascript; charset=utf-8",
+    "cacheControl": "no-cache, no-store, must-revalidate",
+    "workerAllowed": "/",
+    "hasCompat": false,
+    "hasPushHandler": true,
+    "hasClickHandler": true
+  },
+  {
+    "path": "/firebase-messaging-sw.js",
+    "status": 200,
+    "finalUrl": "https://office-dashboard-blond.vercel.app/firebase-messaging-sw.js",
+    "contentType": "application/javascript; charset=utf-8",
+    "cacheControl": "no-cache, no-store, must-revalidate",
+    "workerAllowed": null
+  },
+  {
+    "path": "/manifest.webmanifest",
+    "status": 200,
+    "finalUrl": "https://office-dashboard-blond.vercel.app/manifest.webmanifest",
+    "contentType": "application/manifest+json",
+    "cacheControl": "public, max-age=0, must-revalidate",
+    "workerAllowed": null,
+    "manifestValid": true
+  }
+]

@@ -1,9 +1,9 @@
 /* Office: shared offline/static cache and Firebase Cloud Messaging worker. */
 const PREFIX = "office-pwa-";
-const STATIC = `${PREFIX}static-v1`;
-const SHELL = `${PREFIX}shell-v1`;
+const STATIC = `${PREFIX}static-v2`;
+const SHELL = `${PREFIX}shell-v2`;
 const OFFLINE = "/offline";
-const ICONS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png", "/icons/badge-96.png", "/favicon.ico"];
+const ICONS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png", "/icons/badge-72.png", "/favicon.ico"];
 const isStatic = (url) => url.origin === self.location.origin && (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/favicon.ico");
 
 async function putStatic(request, response) {
@@ -85,10 +85,9 @@ function notificationUrl(value) {
   return new URL("/", self.location.origin).href;
 }
 
-self.addEventListener("push", (event) => event.waitUntil((async () => {
-  let payload = {};
-  try { payload = event.data?.json() || {}; }
-  catch { payload = { data: { body: event.data?.text() || "" } }; }
+async function displayBackgroundMessage(payload) {
+  // Notification payloads have already been displayed by the Firebase worker.
+  if (payload.notification) return;
   const data = payload.data || {};
   const n = payload.notification || {};
   const kind = data.kind || "office";
@@ -99,17 +98,20 @@ self.addEventListener("push", (event) => event.waitUntil((async () => {
     body: data.body || n.body || "",
     tag: data.tag || n.tag || kind,
     renotify: true,
+    vibrate: [200, 100, 200],
     requireInteraction: kind === "cabin" || kind === "update",
     icon: "/icons/icon-192.png",
-    badge: "/icons/badge-96.png",
+    badge: "/icons/badge-72.png",
     data: { url: notificationUrl(data.url) },
   });
-})()));
+}
 
 self.addEventListener("notificationclick", (event) => {
+  // Own clicks before Firebase installs its default handler.
+  event.stopImmediatePropagation?.();
   event.notification.close();
   event.waitUntil((async () => {
-    const target = notificationUrl(event.notification.data?.url);
+    const target = notificationUrl(event.notification.data?.url || event.notification.data?.FCM_MSG?.data?.url || event.notification.data?.FCM_MSG?.fcmOptions?.link);
     const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter((client) => new URL(client.url).origin === self.location.origin);
     const exact = windows.find((client) => client.url === target);
     if (exact) { await exact.focus(); return; }
@@ -122,3 +124,11 @@ self.addEventListener("notificationclick", (event) => {
     await self.clients.openWindow(target);
   })());
 });
+
+// Use exactly the version installed by package-lock.json (Firebase 12.19.0).
+// Config contains public Firebase identifiers only; never Admin SDK credentials.
+importScripts("/firebase-config.js");
+importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js");
+firebase.initializeApp(self.OFFICE_FIREBASE_CONFIG);
+firebase.messaging().onBackgroundMessage(displayBackgroundMessage);

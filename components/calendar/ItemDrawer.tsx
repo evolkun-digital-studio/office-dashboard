@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DocCard, ImageGrid, Lightbox, ProgressRing, useAttachmentUrl, type ViewAttachment } from "@/components/chat/Attachments";
@@ -569,7 +569,7 @@ export function PostPreview({ draft, item }: { draft: Pick<CalendarDraft, "capti
   const caption = [draft.caption.trim(), draft.hashtags.map((h) => `#${h}`).join(" ")].filter(Boolean).join("\n\n");
   const media = (aspect: string) => (
     <div className="relative w-full overflow-hidden bg-hover" style={{ aspectRatio: aspect }}>
-      {url ? <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">Add an image to preview it</span>}
+      {url ? <img loading="lazy" decoding="async" src={url} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="absolute inset-0 flex items-center justify-center text-[12.5px] text-faint">Add an image to preview it</span>}
     </div>
   );
   const head = (

@@ -1,7 +1,8 @@
 "use client";
 
 import { doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
+import { VirtualList } from "@/components/ui/VirtualList";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { updateTaskStatus } from "@/lib/admin/tasks";
@@ -79,21 +80,8 @@ export function ClientProjects() {
 
 /* ---------------- Notifications ---------------- */
 
-export function NotificationPrompt() {
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
-  useEffect(() => {
-    setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
-  }, []);
-  if (perm !== "default") return null;
-  return (
-    <div className="reveal mb-6 flex flex-col gap-3 rounded-[10px] border border-brand-100 bg-brand-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[13.5px] text-fg">Get a notification when you’re called to the cabin, even in another tab.</p>
-      <button className="btn btn-primary btn-sm shrink-0" onClick={async () => setPerm(await Notification.requestPermission())}>
-        Enable notifications
-      </button>
-    </div>
-  );
-}
+/** Enrollment and daily reminder are shared by every role in AppShell. */
+export function NotificationPrompt() { return null; }
 
 /* ---------------- Tasks (full page) ---------------- */
 
@@ -102,7 +90,20 @@ const FLOW: TaskStatus[] = ["pending", "in_progress", "done"];
 export function MyTasksPage() {
   const { uid } = useSession();
   const toast = useToast();
-  const { data: tasks, loading } = useMyTasks(uid);
+  const { data: serverTasks, loading } = useMyTasks(uid);
+  const [optimistic, setOptimistic] = useState<Record<string, TaskStatus>>({});
+  const [pending, setPending] = useState<Set<string>>(() => new Set());
+  const pendingRef = useRef(new Set<string>());
+  const tasks = useMemo(() => serverTasks.map(task => optimistic[task.id] ? { ...task, status: optimistic[task.id] } : task), [serverTasks, optimistic]);
+  useEffect(() => {
+    setOptimistic(current => {
+      const settled = Object.keys(current).filter(id => serverTasks.some(task => task.id === id && task.status === current[id]));
+      if (!settled.length) return current;
+      const next = { ...current };
+      settled.forEach(id => delete next[id]);
+      return next;
+    });
+  }, [serverTasks]);
   const [showDone, setShowDone] = useState(false);
   const today = localDate();
 
@@ -115,11 +116,19 @@ export function MyTasksPage() {
   }, [tasks]);
 
   const setStatus = async (t: Task, status: TaskStatus) => {
+    if (pendingRef.current.has(t.id) || t.status === status) return;
+    pendingRef.current.add(t.id);
+    setPending(new Set(pendingRef.current));
+    setOptimistic(current => ({ ...current, [t.id]: status }));
     try {
       await setTaskStatus(t, status);
       if (status === "done" && t.status !== "done") toast("Nice — marked as done");
     } catch {
-      toast("Couldn’t update the task", "error");
+      setOptimistic(current => { const next = { ...current }; delete next[t.id]; return next; });
+      toast("Couldn’t update the task. Your previous status was restored.", "error");
+    } finally {
+      pendingRef.current.delete(t.id);
+      setPending(new Set(pendingRef.current));
     }
   };
 
@@ -128,14 +137,12 @@ export function MyTasksPage() {
   return (
     <>
       <PageHeader title="My tasks" description={`${open.length} open · ${done.length} done`} />
-      <ul className="list">
+      <div className="list" role="list">
         {loading && <Empty>Loading…</Empty>}
         {!loading && visible.length === 0 && <Empty>Nothing assigned right now.</Empty>}
-        <AnimatePresence initial={false}>
-          {visible.map((t) => (
-            <motion.li
+        <VirtualList items={visible} itemKey={t => t.id}>{(t) => (
+            <motion.div
               key={t.id}
-              layout="position"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -159,11 +166,10 @@ export function MyTasksPage() {
                 <PriorityTag p={t.priority} />
               </div>
               {t.description && <p className="mt-2 whitespace-pre-wrap text-[14px] text-muted">{t.description}</p>}
-              <StatusSwitch value={t.status} onChange={(s) => setStatus(t, s)} />
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ul>
+              <StatusSwitch value={t.status} disabled={pending.has(t.id)} onChange={(s) => void setStatus(t, s)} />
+            </motion.div>
+          )}</VirtualList>
+      </div>
       {done.length > 0 && (
         <button className="btn btn-ghost btn-sm mt-3 -ml-2.5 text-muted" onClick={() => setShowDone((v) => !v)}>
           {showDone ? "Hide completed" : `Show completed (${done.length})`}

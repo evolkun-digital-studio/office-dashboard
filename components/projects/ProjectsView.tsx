@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import { useSession } from "@/components/auth/SessionProvider";
 import { PersonAvatar } from "@/components/chat/People";
 import { useCreateIntent } from "@/components/layout/nav";

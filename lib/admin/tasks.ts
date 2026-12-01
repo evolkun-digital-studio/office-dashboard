@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { getSession } from "./session";
 import { fail } from "./shared";
+import { sendPush } from "./push-core";
 import { addProjectActivity, writeProjectViews } from "./project-store";
 import type { Project } from "@/lib/projects";
 import type { ActionResult, Task, TaskStatus } from "@/types";
@@ -13,7 +14,7 @@ export async function saveTask(id: string | null, input: Pick<Task, "title" | "d
     if (!input.title.trim() || input.title.length > 140 || input.description.length > 4000 || !["low", "medium", "high"].includes(input.priority)
         || !["pending", "in_progress", "done"].includes(input.status) || (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) || !Number.isFinite(Date.parse(input.dueDate)) || new Date(input.dueDate).toISOString().slice(0, 10) !== input.dueDate)) throw new Error("Invalid task.");
     const db = adminDb(), ref = id ? db.doc(`tasks/${id}`) : db.collection("tasks").doc();
-    await db.runTransaction(async (tx) => {
+    const assignment = await db.runTransaction(async (tx) => {
       const old = await tx.get(ref), assignee = await tx.get(db.doc(`users/${input.assignedTo}`));
       if (id && !old.exists) throw new Error("Task not found.");
       const projectIds = [...new Set([old.get("projectId"), input.projectId].filter(Boolean))] as string[];
@@ -35,6 +36,11 @@ export async function saveTask(id: string | null, input: Pick<Task, "title" | "d
         tx.update(p.snap.ref, { updatedAt: FieldValue.serverTimestamp() });
         addProjectActivity(tx, p.pid, actor, "task", `${id ? "Updated" : "Added"} task: ${input.title.trim()}`);
       }
+      return { changed: !old.exists || old.get("assignedTo") !== input.assignedTo, role: assignee.get("role") };
+    });
+    if (assignment.changed && input.assignedTo !== actor.uid) await sendPush([input.assignedTo], {
+      kind: "task", title: "A task was assigned to you", body: input.title.trim(), id: ref.id, tag: `task:${ref.id}`,
+      url: assignment.role === "admin" ? "/admin/tasks" : "/dashboard/tasks",
     });
     return { ok: true };
   } catch (error) { return fail(error); }
