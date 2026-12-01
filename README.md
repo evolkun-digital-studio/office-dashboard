@@ -319,7 +319,7 @@ The tests read the emulator addresses from `FIRESTORE_EMULATOR_HOST` / `FIREBASE
 3. **Settings → Environment Variables**: add the variables from `.env.example`. For `FIREBASE_ADMIN_PRIVATE_KEY`, paste the value with the `\n` sequences (no surrounding quotes needed in the Vercel UI). Also add:
    - `CRON_SECRET`: a long random string (for example the output of `openssl rand -hex 32`).
    - `NEXT_PUBLIC_FIREBASE_VAPID_KEY` (optional, for push): **Firebase → Project settings → Cloud Messaging → Web Push certificates → Generate key pair**, then copy the key.
-4. Deploy. `vercel.json` registers the hourly cron (`0 * * * *` → `GET /api/cron/update-requests`) and the daily content-calendar reminders (`0 4 * * *` = 09:30 IST → `GET /api/cron/calendar`). Vercel sends `Authorization: Bearer $CRON_SECRET` with each call. You can see it under **Settings → Cron Jobs**.
+4. Deploy. `vercel.json` registers only the daily content-calendar reminders (`0 4 * * *` = 09:30 IST → `GET /api/cron/calendar`). Vercel sends `Authorization: Bearer $CRON_SECRET` with each call. You can see it under **Settings → Cron Jobs**.
    - **Hobby plan:** cron jobs run at most once a day, so the hourly schedule needs **Pro**. Alternatively, keep Hobby and call the endpoint hourly from any external scheduler (cron-job.org, GitHub Actions, …) with the header `Authorization: Bearer <CRON_SECRET>`.
    - Test it: `curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.vercel.app/api/cron/update-requests`.
 5. In Firebase: **Authentication → Settings → Authorized domains → Add domain**, and add your Vercel domain (for example `office.vercel.app`) plus any custom domain.
